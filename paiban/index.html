@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>排班登记 · 4周</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 14px 60px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    header h1 {
+      font-size: 22px;
+    }
+
+    header p {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 6px;
+    }
+
+    .stats {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin: 12px 0;
+      flex-wrap: wrap;
+    }
+
+    .stat {
+      background: #1e293b;
+      border-radius: 10px;
+      padding: 7px 14px;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .stat b {
+      font-size: 17px;
+      margin: 0 2px;
+      color: #facc15;
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 9px 18px;
+      font-size: 14px;
+      cursor: pointer;
+      background: #1e293b;
+      color: #e2e8f0;
+      min-height: 40px;
+    }
+
+    .btn:active {
+      transform: scale(.97);
+    }
+
+    .btn.primary {
+      background: #facc15;
+      color: #111;
+      font-weight: bold;
+    }
+
+    .btn.danger {
+      background: transparent;
+      border: 1px solid #7f1d1d;
+      color: #f87171;
+    }
+
+    .btn:disabled {
+      opacity: .5;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+
+    .lg {
+      background: #1e293b;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 12px;
+      display: flex;
+      gap: 6px;
+      align-items: baseline;
+    }
+
+    .lg i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+      align-self: center;
+    }
+
+    .lg small {
+      color: #94a3b8;
+      font-size: 10px;
+    }
+
+    .error {
+      background: #7f1d1d;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+      font-size: 14px;
+      display: none;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+    }
+
+    .wheader {
+      text-align: center;
+      font-size: 12px;
+      color: #94a3b8;
+      padding: 4px 0;
+    }
+    .wheader.wend { color: #f87171; font-weight: bold; }
+
+    .day {
+      background: #1e293b;
+      border-radius: 10px;
+      padding: 8px 2px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      min-height: 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      overflow: hidden;
+    }
+
+    .day:hover {
+      border-color: #334155;
+    }
+
+    .day.today {
+      border-color: #facc15;
+    }
+
+    .day .d {
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    .day .w {
+      font-size: 10px;
+      color: #94a3b8;
+    }
+
+    .day.weekend { background: #1a2333; }
+    .day.weekend .d {
+      color: #f87171;
+    }
+    .day.past { opacity: .45; }
+
+    .badge {
+      font-size: 12px;
+      font-weight: bold;
+      border-radius: 6px;
+      padding: 2px 6px;
+      margin-top: 2px;
+      color: #fff;
+      max-width: 100%;
+    }
+
+    .times {
+      font-size: 9px;
+      color: #94a3b8;
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    .times span {
+      display: block;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 560px) {
+      .wrap { padding: 16px 6px 48px; }
+      .grid { gap: 4px; }
+      .day { min-height: 88px; padding: 6px 1px; }
+      .day .d { font-size: 12px; }
+      .badge { font-size: 11px; padding: 2px 4px; }
+      .empty-tip { font-size: 11px; padding: 2px 6px; }
+    }
+
+    .empty-tip {
+      font-size: 12px;
+      color: #475569;
+      border: 1px dashed #334155;
+      border-radius: 7px;
+      padding: 3px 10px;
+      margin-top: 2px;
+    }
+
+    footer {
+      text-align: center;
+      color: #475569;
+      font-size: 12px;
+      margin-top: 24px;
+      line-height: 1.8;
+    }
+
+    /* 圆盘弹窗 */
+    .mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, .65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .mask.show {
+      display: flex;
+    }
+
+    .dial-box {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 18px;
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+    }
+
+    .dial-box h3 {
+      font-size: 17px;
+      margin-bottom: 4px;
+    }
+
+    .dial-box .sub {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 10px;
+    }
+
+    .dial {
+      position: relative;
+      width: min(78vw, 320px);
+      height: min(78vw, 320px);
+      margin: 10px auto;
+      border-radius: 50%;
+      background: #0f172a;
+      border: 2px solid #334155;
+    }
+
+    .dial .center {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      background: #1e293b;
+      border: 1px solid #475569;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .dial .center b {
+      font-size: 15px;
+    }
+
+    .dial .center small {
+      font-size: 10px;
+      color: #94a3b8;
+      line-height: 1.4;
+      padding: 0 6px;
+    }
+
+    .opt {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 58px;
+      height: 58px;
+      margin: -29px 0 0 -29px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      color: #fff;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.2;
+    }
+
+    .opt small {
+      font-size: 8px;
+      font-weight: normal;
+      opacity: .85;
+    }
+
+    .opt.sel {
+      border-color: #fff;
+      box-shadow: 0 0 14px rgba(255, 255, 255, .5);
+      transform-origin: center;
+    }
+
+    .dial-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .dial-actions .btn {
+      flex: 1;
+    }
+
+    .ocr-box {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 18px;
+      width: 100%;
+      max-width: 640px;
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+    }
+
+    .ocr-box h3 {
+      font-size: 16px;
+      margin-bottom: 6px;
+    }
+
+    .ocr-box .sub {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 10px;
+      line-height: 1.6;
+    }
+
+    .ocr-img {
+      max-width: 100%;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    .ocr-prog {
+      font-size: 13px;
+      color: #facc15;
+      margin: 8px 0;
+      display: none;
+    }
+
+    .ocr-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+
+    .ocr-table th,
+    .ocr-table td {
+      border: 1px solid #334155;
+      padding: 6px 6px;
+      text-align: center;
+    }
+
+    .ocr-table th {
+      background: #0f172a;
+      color: #94a3b8;
+      font-size: 12px;
+    }
+
+    .ocr-table select,
+    .ocr-table input {
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 5px 6px;
+      font-size: 13px;
+      max-width: 110px;
+    }
+
+    .ocr-table .del-row {
+      color: #f87171;
+    }
+
+    .ocr-foot {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .ocr-foot .btn {
+      flex: 1;
+    }
+
+    .ocr-result {
+      font-size: 13px;
+      margin-top: 10px;
+      line-height: 1.8;
+      white-space: pre-wrap;
+    }
+
+    .dropzone {
+      border: 2px dashed #334155;
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+
+    .dropzone.over {
+      border-color: #facc15;
+      color: #facc15;
+      background: #1e293b;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <h1>🗓️ 排班登记（4周）</h1>
+      <p id="rangeTip">本周一起 4 周 · 点某天圆盘选班即登记 · 数据入库多端同步</p>
+      <div class="stats">
+        <div class="stat">已排 <b id="doneCount">0</b>/<span id="totalCount">28</span></div>
+        <div class="stat">未排 <b id="todoCount">28</b></div>
+      </div>
+    </header>
+    <input type="file" id="ocrFile" accept="image/*" style="display:none" />
+    <div class="dropzone" id="dropzone">拖拽/上传排班图片后自动识别录入</div>
+    <div class="error" id="error"></div>
+    <div class="legend" id="legend"></div>
+    <div class="grid" id="grid"></div>
+    <footer>paiban · 与 nav 并列 · 修改实时入库<br />xiaoluabc.top/paiban/</footer>
+  </div>
+
+  <div class="mask" id="mask">
+    <div class="dial-box">
+      <h3 id="dialTitle">选择班种</h3>
+      <div class="sub" id="dialSub">点圆盘班种即自动登记</div>
+      <div class="dial" id="dial">
+        <div class="center"><b id="centerDate"></b><small id="centerShift"></small></div>
+      </div>
+      <div class="dial-actions">
+        <button class="btn danger" id="clearBtn">清除</button>
+        <button class="btn" id="cancelBtn">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="mask" id="ocrMask">
+    <div class="ocr-box">
+      <h3>📷 上传图片自动识别录入 · 吴利宏行</h3>
+      <div class="sub">选择 xlsx 排班截图 → 本地 OCR（Tesseract，断网可用、图片不出手机）→ 自动定位表头日期 + 吴利宏那一行 →
+        预览校对后一键入库。<br />幂等：同一张图重复上传自动跳过；库里已是相同班种逐格跳过，不同才覆盖。</div>
+      <img class="ocr-img" id="ocrImg" alt="排班截图预览" />
+      <div class="ocr-prog" id="ocrProg"></div>
+      <details id="ocrDebugWrap" style="font-size:12px;color:#94a3b8;margin-bottom:8px">
+        <summary style="cursor:pointer">查看 OCR 原文（识别不对时展开诊断）</summary>
+        <pre id="ocrDebug"
+          style="white-space:pre-wrap;max-height:160px;overflow-y:auto;background:#0f172a;border-radius:8px;padding:8px;margin-top:6px"></pre>
+      </details>
+      <div id="ocrListWrap"></div>
+      <div class="ocr-result" id="ocrResult"></div>
+      <div class="ocr-foot">
+        <button class="btn" id="ocrClose">关闭</button>
+        <button class="btn primary" id="ocrConfirm" disabled>确认录入</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var API = "/paiban/api";
+    var FALLBACK = "http://localhost:3001/api";
+    var useFallback = false;
+    function apiBase() { return useFallback ? FALLBACK : API; }
+
+    var BUILTIN_SHIFTS = [
+      { key: "A", name: "A班", times: ["8:00-20:00"], color: "#ef4444" },
+      { key: "P", name: "P班", times: ["8:00-12:00", "14:30-18:00"], color: "#3b82f6" },
+      { key: "P1", name: "P1班", times: ["8:00-18:00"], color: "#06b6d4" },
+      { key: "OFFICE", name: "办公", times: ["8:00-12:00", "14:00-17:30"], color: "#22c55e" },
+      { key: "ZW", name: "总务", times: ["8:00-12:00", "14:30-18:00"], color: "#f97316" },
+      { key: "XZ", name: "行政", times: ["8:00-12:00", "14:00-17:30"], color: "#a855f7" },
+      { key: "N1", name: "N1班", times: ["0:00-8:00"], color: "#1d4ed8" },
+      { key: "N2", name: "N2班", times: ["18:00-24:00"], color: "#7c3aed" },
+      { key: "DN", name: "大夜", times: ["20:00-2:00", "6:00-8:00"], color: "#b45309" },
+      { key: "XIU", name: "休", times: ["全天休息"], color: "#64748b" }
+    ];
+    var SHIFTS = BUILTIN_SHIFTS.slice();
+    var shiftMap = {};
+    function rebuildMap() {
+      shiftMap = {};
+      SHIFTS.forEach(function (s) { shiftMap[s.key] = s; });
+    }
+    rebuildMap();
+
+    var grid = document.getElementById("grid");
+    var errorEl = document.getElementById("error");
+    var mask = document.getElementById("mask");
+    var dial = document.getElementById("dial");
+    var WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+    var days = [];       // [{date, label, week, isToday, isWeekend}]
+    var dataMap = {};    // date -> shift key
+    var curDate = null;
+    var curPick = null;
+    var dialSaving = false;
+
+    function pad(n) { return String(n).padStart(2, "0"); }
+    function toStr(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+    function mondayOf(d) {
+      var t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      t.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+      return t;
+    }
+    var WEEK_TOTAL = 28;
+    function buildDays() {
+      days = [];
+      var mo = mondayOf(new Date());
+      var todayS = toStr(new Date());
+      for (var i = 0; i < WEEK_TOTAL; i++) {
+        var d = new Date(mo.getFullYear(), mo.getMonth(), mo.getDate() + i);
+        var ds = toStr(d);
+        days.push({
+          date: ds,
+          label: (d.getMonth() + 1) + "/" + d.getDate(),
+          week: WEEK[d.getDay()],
+          isToday: ds === todayS,
+          isPast: ds < todayS,
+          isWeekend: d.getDay() === 0 || d.getDay() === 6
+        });
+      }
+      document.getElementById("rangeTip").textContent =
+        "本周一起 " + days[0].date + " 至 " + days[days.length - 1].date + " · 点某天圆盘选班即登记 · 数据入库多端同步";
+    }
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+      });
+    }
+
+    function showError(msg) {
+      errorEl.style.display = "block";
+      errorEl.textContent = msg;
+    }
+    function hideError() { errorEl.style.display = "none"; }
+
+    function api(method, url, body) {
+      return fetch(apiBase() + url, {
+        method: method,
+        headers: { "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          if (!r.ok) throw new Error(d.message || ("HTTP " + r.status));
+          return d;
+        });
+      });
+    }
+
+    function renderLegend() {
+      var el = document.getElementById("legend");
+      el.innerHTML = SHIFTS.map(function (s) {
+        return '<span class="lg"><i style="background:' + s.color + '"></i>' + esc(s.name) +
+          ' <small>' + esc(s.times.join(" ")) + '</small></span>';
+      }).join("");
+    }
+
+    function render() {
+      grid.innerHTML = "";
+      var done = 0;
+      ["一", "二", "三", "四", "五", "六", "日"].forEach(function (w, i) {
+        var h = document.createElement("div");
+        h.className = "wheader" + (i >= 5 ? " wend" : "");
+        h.textContent = "周" + w;
+        grid.appendChild(h);
+      });
+      days.forEach(function (dy) {
+        var key = dataMap[dy.date];
+        var s = key ? shiftMap[key] : null;
+        if (s) done++;
+        var card = document.createElement("div");
+        card.className = "day" + (dy.isToday ? " today" : "") + (dy.isWeekend ? " weekend" : "") + (dy.isPast && !dy.isToday ? " past" : "");
+        var html = '<div class="d">' + esc(dy.label) + (dy.isToday ? " ·今" : "") + '</div>' +
+          '<div class="w">' + esc(dy.week) + '</div>';
+        if (s) {
+          html += '<div class="badge" style="background:' + s.color + '">' + esc(s.name) + '</div>' +
+            '<div class="times">' + s.times.map(function (t) { return "<span>" + esc(t) + "</span>"; }).join("") + '</div>';
+        } else {
+          html += '<div class="empty-tip">+ 登记</div>';
+        }
+        card.innerHTML = html;
+        card.onclick = (function (date) {
+          return function () { openDial(date); };
+        })(dy.date);
+        grid.appendChild(card);
+      });
+      document.getElementById("doneCount").textContent = done;
+      document.getElementById("todoCount").textContent = days.length - done;
+    }
+
+    function buildDial() {
+      dial.querySelectorAll(".opt").forEach(function (n) { n.remove(); });
+      var R = dial.clientWidth / 2 - 34;
+      if (!R || R < 80) R = 110;
+      SHIFTS.forEach(function (s, i) {
+        var deg = -90 + i * (360 / SHIFTS.length);
+        var b = document.createElement("button");
+        b.className = "opt" + (curPick === s.key ? " sel" : "");
+        b.style.background = s.color;
+        b.style.transform = "rotate(" + deg + "deg) translate(" + R + "px) rotate(" + (-deg) + "deg)";
+        b.innerHTML = esc(s.name);
+        b.onclick = (function (key) {
+          return function () {
+            if (dialSaving) return;
+            curPick = key;
+            refreshDialSel();
+            saveDial();
+          };
+        })(s.key);
+        b.title = s.name + " " + s.times.join(" ");
+        dial.appendChild(b);
+      });
+      refreshDialSel();
+    }
+    function refreshDialSel() {
+      dial.querySelectorAll(".opt").forEach(function (n) { n.classList.remove("sel"); });
+      var btns = dial.querySelectorAll(".opt");
+      SHIFTS.forEach(function (s, i) {
+        if (s.key === curPick && btns[i]) btns[i].classList.add("sel");
+      });
+      var s = shiftMap[curPick];
+      document.getElementById("centerShift").textContent = s ? s.name + "\n" + s.times.join(" ") : "未选择";
+    }
+
+    function openDial(date) {
+      curDate = date;
+      curPick = dataMap[date] || null;
+      dialSaving = false;
+      document.getElementById("dialTitle").textContent = date + " · 选择班种";
+      document.getElementById("centerDate").textContent = date.slice(5);
+      mask.classList.add("show");
+      requestAnimationFrame(buildDial);
+      setTimeout(buildDial, 50);
+    }
+    function closeDial() { mask.classList.remove("show"); }
+
+    async function load() {
+      hideError();
+      buildDays();
+      try {
+        var shifts = await api("GET", "/shifts");
+        if (Array.isArray(shifts) && shifts.length) { SHIFTS = shifts; rebuildMap(); }
+      } catch (e) { /* 用内置班种，不阻断 */ }
+      renderLegend();
+      var from = days[0].date, to = days[days.length - 1].date;
+      try {
+        var list = await api("GET", "/schedules?from=" + from + "&to=" + to);
+        dataMap = {};
+        (list || []).forEach(function (it) { dataMap[it.date] = it.shift; });
+      } catch (e) {
+        if (!useFallback) {
+          try {
+            useFallback = true;
+            var list2 = await api("GET", "/schedules?from=" + from + "&to=" + to);
+            dataMap = {};
+            (list2 || []).forEach(function (it) { dataMap[it.date] = it.shift; });
+            hideError();
+            render();
+            return;
+          } catch (e2) {
+            showError("接口异常：" + e2.message + "（已尝试 /paiban/api 与 :3001 直连），检查 paiban-backend 容器与反代");
+          } finally { useFallback = false; }
+        } else {
+          showError("接口异常：" + e.message + "，检查 paiban-backend 容器与 /paiban/api/ 反代");
+        }
+      }
+      render();
+    }
+
+    document.getElementById("cancelBtn").onclick = closeDial;
+    mask.onclick = function (e) { if (e.target === mask) closeDial(); };
+
+    async function saveDial() {
+      if (!curDate || !curPick || dialSaving) return;
+      dialSaving = true;
+      document.getElementById("centerShift").textContent = "登记中…";
+      try {
+        await api("PUT", "/schedules/" + curDate, { shift: curPick });
+        dataMap[curDate] = curPick;
+        closeDial();
+        render();
+      } catch (e) { alert("保存失败：" + e.message); }
+      finally { dialSaving = false; }
+    }
+
+    document.getElementById("clearBtn").onclick = async function () {
+      if (!curDate) return;
+      if (!confirm("清除 " + curDate + " 的排班吗？")) return;
+      var btn = this;
+      btn.disabled = true;
+      try {
+        await api("DELETE", "/schedules/" + curDate);
+        delete dataMap[curDate];
+        closeDial();
+        render();
+      } catch (e) { alert("清除失败：" + e.message); }
+      finally { btn.disabled = false; }
+    };
+
+    window.addEventListener("resize", function () {
+      if (mask.classList.contains("show")) buildDial();
+    });
+
+    /* ---------- 上传图片自动识别录入（Tesseract 纯前端 OCR + 吴利宏行解析 + batch 幂等入库） ---------- */
+    var ocrMask = document.getElementById("ocrMask");
+    var ocrFile = document.getElementById("ocrFile");
+    var ocrImg = document.getElementById("ocrImg");
+    var ocrProg = document.getElementById("ocrProg");
+    var ocrListWrap = document.getElementById("ocrListWrap");
+    var ocrResult = document.getElementById("ocrResult");
+    var ocrConfirm = document.getElementById("ocrConfirm");
+    var ocrItems = [];
+    var ocrBusy = false;
+
+    document.getElementById("ocrClose").onclick = function () { ocrMask.classList.remove("show"); };
+    ocrMask.onclick = function (e) { if (e.target === ocrMask) ocrMask.classList.remove("show"); };
+    function handleOcrFile(f) {
+      if (!f) return;
+      if (!/^image\//.test(f.type)) { alert("请拖入图片文件"); return; }
+      ocrResult.textContent = "";
+      ocrListWrap.innerHTML = "";
+      ocrConfirm.disabled = true;
+      ocrItems = [];
+      var url = URL.createObjectURL(f);
+      ocrImg.src = url;
+      ocrImg.style.display = "block";
+      ocrMask.classList.add("show");
+      runOcr(f);
+      ocrFile.value = "";
+    }
+
+    ocrFile.onchange = function () { handleOcrFile(ocrFile.files && ocrFile.files[0]); };
+    (function () {
+      var dz = document.getElementById("dropzone");
+      if (!dz) return;
+      dz.onclick = function () { ocrFile.click(); };
+      ["dragenter", "dragover"].forEach(function (ev) {
+        dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add("over"); });
+      });
+      ["dragleave", "drop"].forEach(function (ev) {
+        dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove("over"); });
+      });
+      dz.addEventListener("drop", function (e) {
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        handleOcrFile(f);
+      });
+    })();
+
+    function loadTesseract() {
+      if (window.Tesseract) return Promise.resolve();
+      return new Promise(function (resolve, reject) {
+        var s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+        s.onload = resolve;
+        s.onerror = function () { reject(new Error("OCR 引擎加载失败，请检查网络后重试")); };
+        document.head.appendChild(s);
+      });
+    }
+
+    function pad2(n) { return String(n).padStart(2, "0"); }
+    function fmtDate(y, m, d) { return y + "-" + pad2(m) + "-" + pad2(d); }
+    function validMD(m, d) { return m >= 1 && m <= 12 && d >= 1 && d <= 31; }
+
+    function normOcr(s) {
+      return String(s || "")
+        .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+        .replace(/／/g, "/").replace(/：/g, ":").replace(/[｜|]/g, "|")
+        .replace(/[．。]/g, ".").replace(/　/g, " ")
+        .replace(/（/g, "(").replace(/）/g, ")");
+    }
+
+    function extractDates(text) {
+      text = normOcr(text);
+      var out = [], seen = {};
+      function push(y, mo, d) {
+        y = +y; mo = +mo; d = +d;
+        if (y < 2000 || y > 2100 || !validMD(mo, d)) return;
+        var k = fmtDate(y, mo, d);
+        if (!seen[k]) { seen[k] = 1; out.push(k); }
+      }
+      var m;
+      var SEP = "[\\/\\-.年月:|／\\\\]";
+      var reY = new RegExp("(\\d{4})\\s*" + SEP + "+\\s*(\\d{1,2})\\s*" + SEP + "+\\s*(\\d{1,2})", "g");
+      while ((m = reY.exec(text))) push(m[1], m[2], m[3]);
+      if (out.length >= 3) return out;
+      var reC = /\b(20\d{2})(0\d|1[0-2])(0\d|[12]\d|3[01])\b/g;
+      while ((m = reC.exec(text))) push(m[1], m[2], m[3]);
+      if (out.length >= 3) return out;
+      var tmp = [], reS = /\b(20\d{2})\s+(\d{1,2})\s+(\d{1,2})\b/g;
+      while ((m = reS.exec(text))) {
+        if (+m[1] >= 2000 && +m[1] <= 2100 && validMD(+m[2], +m[3])) tmp.push(fmtDate(+m[1], +m[2], +m[3]));
+      }
+      if (tmp.length >= 2) tmp.forEach(function (k) { if (!seen[k]) { seen[k] = 1; out.push(k); } });
+      if (out.length) return out;
+      var tmp2 = [], reYY = /\b(\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/g;
+      while ((m = reYY.exec(text))) {
+        if (+m[1] >= 20 && +m[1] <= 99 && validMD(+m[2], +m[3])) tmp2.push(fmtDate(2000 + (+m[1]), +m[2], +m[3]));
+      }
+      if (tmp2.length >= 2) tmp2.forEach(function (k) { if (!seen[k]) { seen[k] = 1; out.push(k); } });
+      if (out.length) return out;
+      var now = new Date(), cy = now.getFullYear();
+      var reM = /(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})(?:\s*[日号])?/g;
+      while ((m = reM.exec(text))) {
+        var mo2 = +m[1], d2 = +m[2];
+        if (!validMD(mo2, d2)) continue;
+        var yy = cy;
+        var cand = new Date(yy, mo2 - 1, d2);
+        var diff = Math.round((cand - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+        if (diff < -60) yy++;
+        var k2 = fmtDate(yy, mo2, d2);
+        if (!seen[k2]) { seen[k2] = 1; out.push(k2); }
+        if (out.length >= 93) break;
+      }
+      return out;
+    }
+
+    function mondayOfWeek(d) {
+      var t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      t.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+      return t;
+    }
+    function weekDates() {
+      var mo = mondayOfWeek(new Date()), out = [];
+      for (var i = 0; i < 7; i++) {
+        var t = new Date(mo);
+        t.setDate(t.getDate() + i);
+        out.push(fmtDate(t.getFullYear(), t.getMonth() + 1, t.getDate()));
+      }
+      return out;
+    }
+
+    function normalizeShift(tok) {
+      var t = String(tok == null ? "" : tok).trim();
+      if (!t) return "__SKIP__";
+      var u = t.toUpperCase();
+      if (/大夜/.test(t) || u === "DN") return "DN";
+      if (/N2/.test(u)) return "N2";
+      if (/N1/.test(u)) return "N1";
+      if (/P1/.test(u)) return "P1";
+      if (/办公|OFFICE/.test(u)) return "OFFICE";
+      if (/总务|^ZW$/.test(u)) return "ZW";
+      if (/行政|^XZ$/.test(u)) return "XZ";
+      if (/^A$|A班/.test(u)) return "A";
+      if (/^P$|P班/.test(u) || /P疫苗/.test(u)) return "P";
+      if (/休|休息|^OFF$/.test(u)) return "XIU";
+      if (/^[-—–\/\\|空]$/.test(t)) return "__SKIP__";
+      return "__UNKNOWN__";
+    }
+
+    function nameScore(t, nb) {
+      var s = 0;
+      if (/[吴昊呉]/.test(t)) s += 3;
+      if (/利/.test(t)) s += 3;
+      if (/宏/.test(t)) s += 3;
+      else if (/[官去宝]/.test(t) && /[吴利]/.test(nb || "")) s += 2;
+      return s;
+    }
+
+    function buildWuLineFromWords(words) {
+      if (!words || !words.length) return null;
+      var ws = words.map(function (w) {
+        var b = w.bbox || {};
+        return { t: normOcr(w.text || ""), x0: b.x0 || 0, y0: b.y0 || 0, x1: b.x1 || 0, y1: b.y1 || 0 };
+      }).filter(function (w) { return w.t; });
+      if (!ws.length) return null;
+      var best = null, bestScore = -1;
+      ws.forEach(function (w, i) {
+        var nb = (i > 0 ? ws[i - 1].t : "") + (i + 1 < ws.length ? ws[i + 1].t : "");
+        var s = nameScore(w.t, nb);
+        if (s > bestScore) { bestScore = s; best = w; }
+      });
+      if (!best || bestScore < 4) return null;
+      var acy = (best.y0 + best.y1) / 2, ah = Math.max(4, best.y1 - best.y0);
+      var band = ws.filter(function (w) {
+        return Math.abs((w.y0 + w.y1) / 2 - acy) <= ah * 0.9;
+      }).sort(function (a, b) { return a.x0 - b.x0; });
+      var cells = band.filter(function (w) {
+        if (w === best) return false;
+        if (/^[Nn]\d$/.test(w.t)) return false;
+        if (nameScore(w.t, "") >= 3) return false;
+        return true;
+      }).map(function (w) { return w.t; });
+      if (cells.length < 3) return null;
+      return { line: best.t + " " + cells.join(" "), score: bestScore };
+    }
+
+    function findWuLine(lines) {
+      var best = null, bestScore = -1;
+      lines.forEach(function (ln, i) {
+        var s = 0;
+        if (/吴/.test(ln)) s += 3;
+        if (/利/.test(ln)) s += 3;
+        if (/宏/.test(ln)) s += 3;
+        var hits = ln.match(/8F|大夜|办公|总务|行政|P疫苗|P1|N1|N2|国\d|A班|P班|\b[AP]\b|休|起|进修|产假/g);
+        if (hits) s += Math.min(hits.length, 10);
+        if (s > bestScore) { bestScore = s; best = { line: ln, idx: i, score: s }; }
+      });
+      if (!best || bestScore < 4) return null;
+      return best;
+    }
+
+    function parseScheduleOCR(headerText, bodyText, words) {
+      headerText = normOcr(String(headerText || ""));
+      bodyText = normOcr(String(bodyText || ""));
+      var lines = bodyText.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+      var dates = extractDates(headerText);
+      if (dates.length < 3) {
+        var seen = {};
+        dates.forEach(function (k) { seen[k] = 1; });
+        extractDates(bodyText).forEach(function (k) {
+          if (!seen[k]) { seen[k] = 1; dates.push(k); }
+        });
+      }
+      var wu = null;
+      var wl = buildWuLineFromWords(words);
+      if (wl) wu = { line: wl.line, idx: -1, score: wl.score };
+      if (!wu) wu = findWuLine(lines);
+      if (!wu) return { error: "没定位到吴利宏那一行，可展开下方「查看 OCR 原文」截图发我定位" };
+      var row = wu.line;
+      if (/吴/.test(row)) row = row.replace(/吴[^ ]{0,8}/, " ");
+      else row = row.replace(/^\S+\s*/, " ");
+      row = row.replace(/^[Nn]\d/, " ").replace(/20\d{2}\s*[\/\-.年月:|／\\]+\s*\d{1,2}\s*[\/\-.年月:|／\\]+\s*\d{1,2}/g, " ");
+      var toks = row.match(/8F\s*[（(]\s*(?:8-20|20-8)\s*[）)]|总务\s*[（(][^）)]*[）)]|行政\s*[（(][^）)]*[）)]|休\s*[（(][^）)]*[）)]|产假\d*|进修|国\d|P疫苗|大夜|办公|总务|行政|P1|N1|N2|DN|A班|P班|[AP]|休|休息|OFF|起\*|空|[-—–\/]/gi) || [];
+      if (!toks.length) return { error: "吴利宏行没切出班种（" + wu.line.slice(0, 24) + "…），截图放大、提高对比度后重试" };
+      var items = [], warns = [];
+      if (!dates.length) {
+        if (toks.length >= 5 && toks.length <= 9) {
+          dates = weekDates().slice(0, toks.length);
+          warns.push("表头日期没识别出来，已按本周一~周日预填，请务必逐格核对日期");
+        } else {
+          return { error: "没找到表头日期（支持 2026/10/5、2026-10-05、2026年10月5日、M/D，换更清晰的截图重试）" };
+        }
+      }
+      var n = Math.min(dates.length, toks.length);
+      if (dates.length !== toks.length) warns.push("日期 " + dates.length + " 个、班种 " + toks.length + " 格，按顺序取前 " + n + " 格，请重点核对首尾");
+      for (var i = 0; i < n; i++) {
+        var norm = normalizeShift(toks[i]);
+        items.push({ date: dates[i], shift: norm === "__UNKNOWN__" ? "__SKIP__" : norm, raw: toks[i], warn: norm === "__UNKNOWN__" ? ("无法识别“" + toks[i] + "”，已置为跳过，请手动改") : "" });
+      }
+      return { items: items, warns: warns, wuLine: wu.line, fuzzy: !/吴利宏/.test(wu.line) };
+    }
+
+    function shiftOptions(sel) {
+      var opts = [["A", "A班"], ["P", "P班"], ["P1", "P1班"], ["OFFICE", "办公"], ["ZW", "总务"], ["XZ", "行政"], ["N1", "N1班"], ["N2", "N2班"], ["DN", "大夜"], ["XIU", "休"], ["__DELETE__", "清空(删记录)"], ["__SKIP__", "跳过"]];
+      return opts.map(function (o) {
+        return '<option value="' + o[0] + '"' + (sel === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+      }).join("");
+    }
+
+    function renderOcrTable(parsed) {
+      ocrItems = parsed.items;
+      var html = "";
+      if (parsed.fuzzy) html += '<div class="sub">⚠️ 名字 OCR 为近似匹配（' + esc(parsed.wuLine.slice(0, 30)) + '…），已按最像吴利宏的行解析，请核对。</div>';
+      (parsed.warns || []).forEach(function (w) { html += '<div class="sub">⚠️ ' + esc(w) + "</div>"; });
+      html += '<table class="ocr-table"><tr><th>日期</th><th>识别</th><th>班种（可改）</th></tr>';
+      ocrItems.forEach(function (it, i) {
+        html += '<tr' + (it.shift === "__DELETE__" ? ' class="del-row"' : "") + ">" +
+          '<td><input data-i="' + i + '" data-f="date" value="' + esc(it.date) + '" style="max-width:110px" /></td>' +
+          "<td>" + esc(it.raw || "") + (it.warn ? "<br/><small style='color:#f87171'>" + esc(it.warn) + "</small>" : "") + "</td>" +
+          '<td><select data-i="' + i + '" data-f="shift">' + shiftOptions(it.shift) + "</select></td></tr>";
+      });
+      html += "</table>";
+      html += '<div class="sub" style="margin-top:8px">共 ' + ocrItems.length + " 格 · “跳过”不入库 · “休”记为休班 · “清空”会删除当天排班 · 确认无误再点确认录入</div>";
+      ocrListWrap.innerHTML = html;
+      ocrConfirm.disabled = !ocrItems.length;
+    }
+
+    async function contentHash(items) {
+      var canon = JSON.stringify(items.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }));
+      try {
+        var buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canon));
+        return Array.from(new Uint8Array(buf)).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+      } catch (e) {
+        var h = 5381;
+        for (var i = 0; i < canon.length; i++) h = ((h << 5) + h + canon.charCodeAt(i)) >>> 0;
+        return "djbx-" + h.toString(16);
+      }
+    }
+
+    var ocrStep = "";
+    async function runOcr(file) {
+      if (ocrBusy) return;
+      ocrBusy = true;
+      ocrProg.style.display = "block";
+      showOcrDebug("");
+      var worker = null, url = null;
+      try {
+        ocrProg.textContent = "正在加载 OCR 引擎…";
+        await loadTesseract();
+        url = URL.createObjectURL(file);
+        ocrProg.textContent = "图片预处理（放大+去表格线）…";
+        var im = await loadImage(url);
+        var cv = upscaleForOcr(im);
+        removeGridLines(cv);
+        var headCv = cropTop(cv, 0.15, 2);
+        ocrStep = "表头日期";
+        worker = await window.Tesseract.createWorker(["chi_sim", "eng"], 1, {
+          logger: function (m) {
+            if (m.status === "recognizing text") ocrProg.textContent = "识别" + ocrStep + " " + Math.round((m.progress || 0) * 100) + "%…";
+          }
+        });
+        await worker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" });
+        var rh = await worker.recognize(headCv);
+        var headerText = (rh && rh.data && rh.data.text) || "";
+        ocrStep = "吴利宏行";
+        await worker.setParameters({ tessedit_pageseg_mode: "3", preserve_interword_spaces: "1" });
+        var rb = await worker.recognize(cv);
+        var bodyText = (rb && rb.data && rb.data.text) || "";
+        var words = (rb && rb.data && rb.data.words) || [];
+        showOcrDebug("【表头】\n" + headerText + "\n【正文】\n" + bodyText);
+        if (!bodyText.trim() && !headerText.trim()) throw new Error("OCR 结果为空，换更清晰的截图重试");
+        var parsed = parseScheduleOCR(headerText, bodyText, words);
+        if (parsed.error) throw new Error(parsed.error);
+        ocrProg.style.display = "none";
+        renderOcrTable(parsed);
+      } catch (e) {
+        ocrProg.textContent = "❌ " + e.message;
+      } finally {
+        if (url) URL.revokeObjectURL(url);
+        if (worker) { try { await worker.terminate(); } catch (e2) { } }
+        ocrBusy = false;
+      }
+    }
+
+    function loadImage(url) {
+      return new Promise(function (resolve, reject) {
+        var im = new Image();
+        im.onload = function () { resolve(im); };
+        im.onerror = function () { reject(new Error("图片解码失败")); };
+        im.src = url;
+      });
+    }
+
+    function upscaleForOcr(im) {
+      var scale = 2, w = Math.round(im.naturalWidth * scale), h = Math.round(im.naturalHeight * scale);
+      var cap = 4000;
+      if (Math.max(w, h) > cap) { var k = cap / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+      var cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      var ctx = cv.getContext("2d", { willReadFrequently: true });
+      ctx.imageSmoothingQuality = "high";
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(im, 0, 0, w, h);
+      return cv;
+    }
+
+    function removeGridLines(cv) {
+      var ctx = cv.getContext("2d", { willReadFrequently: true });
+      var w = cv.width, h = cv.height;
+      var d = ctx.getImageData(0, 0, w, h), p = d.data;
+      var gray = new Uint8Array(w * h), i, x, y;
+      for (i = 0; i < w * h; i++) {
+        gray[i] = (p[i * 4] * 299 + p[i * 4 + 1] * 587 + p[i * 4 + 2] * 114) / 1000;
+      }
+      for (y = 0; y < h; y++) {
+        var run = 0;
+        for (x = 0; x < w; x++) {
+          if (gray[y * w + x] < 140) {
+            run++;
+            if (run > w * 0.7) {
+              for (var k = 0; k < w; k++) { var o = (y * w + k) * 4; p[o] = p[o + 1] = p[o + 2] = 255; }
+              break;
+            }
+          } else run = 0;
+        }
+      }
+      for (x = 0; x < w; x++) {
+        var run2 = 0;
+        for (y = 0; y < h; y++) {
+          if (gray[y * w + x] < 140) {
+            run2++;
+            if (run2 > h * 0.5) {
+              for (var k2 = 0; k2 < h; k2++) { var o2 = (k2 * w + x) * 4; p[o2] = p[o2 + 1] = p[o2 + 2] = 255; }
+              break;
+            }
+          } else run2 = 0;
+        }
+      }
+      ctx.putImageData(d, 0, 0);
+      return cv;
+    }
+
+    function cropTop(cv, frac, scale) {
+      var c = document.createElement("canvas");
+      c.width = Math.round(cv.width * (scale || 1)); c.height = Math.round(cv.height * frac * (scale || 1));
+      var hctx = c.getContext("2d");
+      hctx.imageSmoothingQuality = "high";
+      hctx.drawImage(cv, 0, 0, cv.width, cv.height * frac, 0, 0, c.width, c.height);
+      return c;
+    }
+
+    function showOcrDebug(text) {
+      var el = document.getElementById("ocrDebug");
+      if (el) el.textContent = text || "";
+    }
+
+    ocrListWrap.onchange = function (e) {
+      var t = e.target;
+      if (!t || !t.dataset) return;
+      var it = ocrItems[+t.dataset.i];
+      if (!it) return;
+      it[t.dataset.f] = t.value;
+    };
+    ocrListWrap.oninput = function (e) {
+      var t = e.target;
+      if (!t || !t.dataset) return;
+      var it = ocrItems[+t.dataset.i];
+      if (!it) return;
+      it[t.dataset.f] = t.value;
+    };
+
+    ocrConfirm.onclick = async function () {
+      var rows = ocrItems.map(function (it) {
+        return { date: String(it.date || "").trim(), shift: it.shift };
+      }).filter(function (r) { return r.shift !== "__SKIP__"; });
+      if (!rows.length) { alert("没有可录入的行（全是跳过）"); return; }
+      for (var i = 0; i < rows.length; i++) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(rows[i].date)) { alert("第 " + (i + 1) + " 行日期格式不对：" + rows[i].date); return; }
+      }
+      var items = rows.map(function (r) {
+        return r.shift === "__DELETE__" ? { date: r.date, action: "delete" } : { date: r.date, shift: r.shift };
+      });
+      var btn = ocrConfirm;
+      btn.disabled = true;
+      ocrResult.textContent = "入库中…";
+      try {
+        var hash = await contentHash(items);
+        var ret = await api("POST", "/schedules/batch", { items: items, contentHash: hash, source: "ocr-wulihong" });
+        if (ret.duplicate) {
+          ocrResult.textContent = "✅ 该图已导入过（幂等跳过，无重复入库）";
+        } else {
+          ocrResult.textContent = "✅ 录入完成：共 " + ret.total + " 格，上架/覆盖 " + ret.upserted +
+            "，清除 " + ret.deleted + "，与库内相同跳过 " + ret.skipped;
+          load();
+        }
+      } catch (e) {
+        ocrResult.textContent = "❌ 录入失败：" + e.message;
+        btn.disabled = false;
+      }
+    };
+
+    load();
+  </script>
+</body>
+
+</html>

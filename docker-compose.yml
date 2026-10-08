@@ -9,7 +9,7 @@ services:
       - "27017:27017"
 
   backend:
-    build: ./backend
+    build: ./star-backend
     container_name: star-backend
     restart: always
     environment:
@@ -21,7 +21,7 @@ services:
       - mongo
 
   frontend:
-    build: ./frontend
+    build: ./star
     container_name: star-frontend
     restart: always
     ports:

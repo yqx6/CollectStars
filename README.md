@@ -11,9 +11,9 @@ Vue3 + Node(Express) + MongoDB，Docker 一键部署。
 - 顶部统计：一共收集多少颗 / 可兑换 / 已兑换次数
 
 ## 目录
-- `backend/` Node 后端，`server.js` + Express + Mongoose
-- `frontend/` Vue3 前端
-- `docker-compose.yml` 编排 mongo + backend + frontend
+- `star-backend/` Node 后端，`server.js` + Express + Mongoose
+- `star/` Vue3 前端
+- `docker-compose.yml` 编排 mongo + backend + frontend（服务名不变，build 路径为 `./star-backend` / `./star`）
 
 ## 一键启动
 
@@ -30,12 +30,12 @@ docker compose up -d --build
 ```bash
 # 启动 mongo（需本地有 mongo）
 # 后端
-cd backend
+cd star-backend
 npm install
 MONGO_URI=mongodb://localhost:27017/star_app npm start
 
 # 前端
-cd frontend
+cd star
 npm install
 npm run dev
 ```
@@ -69,8 +69,8 @@ echo <TOKEN> | docker login ghcr.io -u yqx6 --password-stdin
 
 ```bash
 docker login ghcr.io -u yqx6 --password-stdin
-docker build -t ghcr.io/yqx6/collectstars-backend:latest ./backend
-docker build -t ghcr.io/yqx6/collectstars-frontend:latest ./frontend
+docker build -t ghcr.io/yqx6/collectstars-backend:latest ./star-backend
+docker build -t ghcr.io/yqx6/collectstars-frontend:latest ./star
 docker push ghcr.io/yqx6/collectstars-backend:latest
 docker push ghcr.io/yqx6/collectstars-frontend:latest
 ```
@@ -110,14 +110,14 @@ docker compose -f docker-compose.nas.yml up -d
 
 ## 数据归档 / 异地重建
 
-打卡数据归档在 `backend/seed.json`（当前 4 条，各 1 颗：2026-09-25 / 09-28 / 09-29 / 10-01）。
+打卡数据归档在 `star-backend/seed.json`（当前 4 条，各 1 颗：2026-09-25 / 09-28 / 09-29 / 10-01）。
 
 在别处重新部署后导入（backend 容器内执行）：
 
 ```bash
-# 把本机 backend/seed.json 拷进后端容器（或 NAS 上直接放文件）
-docker cp backend/seed.json star-backend:/app/seed.json
-docker cp backend/seed.js star-backend:/app/seed.js
+# 把本机 star-backend/seed.json 拷进后端容器（或 NAS 上直接放文件）
+docker cp star-backend/seed.json star-backend:/app/seed.json
+docker cp star-backend/seed.js star-backend:/app/seed.js
 docker exec star-backend node seed.js            # 空库导入
 # docker exec star-backend node seed.js --force  # 有数据时清空重建
 ```
@@ -125,6 +125,6 @@ docker exec star-backend node seed.js            # 空库导入
 也可以用 `MONGO_URI` 直连导入：
 
 ```bash
-cd backend
+cd star-backend
 MONGO_URI=mongodb://<目标mongo>:27017/star_app node seed.js --force
 ```

@@ -1,4 +1,4 @@
-// 打卡数据归档导入：在 backend/ 目录执行
+// 打卡数据归档导入：在 star-backend/ 目录执行
 //   node seed.js            stars 为空时导入 seed.json（有数据则拒绝，避免误覆盖）
 //   node seed.js --force     先清空 stars/rewards 再导入（异地重建用）
 const mongoose = require('mongoose');
