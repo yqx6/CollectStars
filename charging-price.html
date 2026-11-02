@@ -1,261 +1,694 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>充电桩分时计费配置</title>
-<style>
-  :root {
-    --peak: #e74c3c;
-    --peak-bg: #fdecea;
-    --flat: #f0ad4e;
-    --flat-bg: #fef6e7;
-    --valley: #27ae60;
-    --valley-bg: #e8f7ee;
-    --primary: #2b6cb0;
-    --primary-dark: #1e4e82;
-    --bg: #f4f6fa;
-    --card: #ffffff;
-    --text: #2d3748;
-    --text-light: #718096;
-    --border: #e2e8f0;
-    --radius: 14px;
-    --shadow: 0 4px 20px rgba(30, 60, 100, 0.08);
-  }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-    background: linear-gradient(160deg, #eef2f8 0%, var(--bg) 40%, #eaf1f7 100%);
-    color: var(--text);
-    min-height: 100vh;
-    padding: 24px 16px 48px;
-  }
-  .wrap { max-width: 980px; margin: 0 auto; }
-
-  header { text-align: center; margin-bottom: 24px; }
-  header h1 {
-    font-size: 26px; font-weight: 700; letter-spacing: 1px;
-    background: linear-gradient(90deg, var(--primary), #4a90d9);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  header p { color: var(--text-light); font-size: 13px; margin-top: 6px; }
-
-  .card {
-    background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
-    padding: 20px; margin-bottom: 18px; border: 1px solid var(--border);
-  }
-
-  /* 区块标题 */
-  .section-title { font-size: 15px; font-weight: 700; margin: 16px 0 10px; display: flex; align-items: center; gap: 8px; }
-  .section-title::before { content: ''; width: 4px; height: 16px; border-radius: 2px; background: var(--primary); }
-
-  /* 月度价格矩阵 */
-  .matrix-wrap { overflow-x: auto; }
-  .matrix { width: 100%; border-collapse: collapse; font-size: 12px; }
-  .matrix th, .matrix td { border: 1px solid var(--border); padding: 8px 4px; text-align: center; white-space: nowrap; }
-  .matrix thead th { background: #f8fafc; font-weight: 700; font-size: 12px; }
-  .matrix tbody th { background: #f8fafc; font-weight: 600; text-align: left; padding-left: 10px; }
-  .matrix thead th.season-spring { background: #d9ecd9; color: #2f6b33; }
-  .matrix thead th.season-summer { background: #fde7cf; color: #8a4d1c; }
-  .matrix thead th.season-winter { background: #d9e6f7; color: #2c5180; }
-  .matrix tbody th.season-spring { background: #d9ecd9; color: #2f6b33; }
-  .matrix tbody th.season-summer { background: #fde7cf; color: #8a4d1c; }
-  .matrix tbody th.season-winter { background: #d9e6f7; color: #2c5180; }
-  .matrix td.t-peak { background: var(--peak-bg); color: #c0392b; }
-  .matrix td.t-flat { background: var(--flat-bg); color: #b2652a; }
-  .matrix td.t-valley { background: var(--valley-bg); color: #1e8449; }
-  .matrix td .val { font-weight: 800; font-size: 12px; }
-  .matrix th.cur, .matrix td.cur { outline: 2px solid var(--primary); outline-offset: -2px; }
-  .matrix .mini { display: inline-block; margin-top: 3px; padding: 1px 6px; border-radius: 999px; font-size: 9px; font-weight: 700; color: #fff; }
-  .matrix .mini.t-peak { background: var(--peak); }
-  .matrix .mini.t-flat { background: var(--flat); }
-  .matrix .mini.t-valley { background: var(--valley); }
-
-  /* 图例 */
-  .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12px; color: var(--text-light); margin: 6px 0 10px; }
-  .legend .item { display: inline-flex; align-items: center; gap: 6px; }
-  .legend .dot { width: 12px; height: 12px; border-radius: 3px; }
-  .legend .dot.peak { background: var(--peak); }
-  .legend .dot.flat { background: var(--flat); }
-  .legend .dot.valley { background: var(--valley); }
-  .legend .dot.spring { background: #d9ecd9; border: 1px solid #2f6b33; }
-  .legend .dot.summer { background: #fde7cf; border: 1px solid #8a4d1c; }
-  .legend .dot.winter { background: #d9e6f7; border: 1px solid #2c5180; }
-  .legend .cur-tip { display: inline-flex; align-items: center; gap: 6px; }
-  .legend .cur-tip .dot { background: #fff; border: 2px solid var(--primary); }
-
-  .footer-note {
-    text-align: center; font-size: 11px; color: var(--text-light); margin-top: 20px; line-height: 1.8;
-  }
-
-  /* 原始分时电价表（图片数据） */
-  .origin-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .origin-table th, .origin-table td { border: 1px solid var(--border); padding: 10px 8px; text-align: center; vertical-align: middle; }
-  .origin-table thead th { background: #f8fafc; font-weight: 700; font-size: 12px; white-space: nowrap; }
-  .origin-table .season-row { background: #fbfcfe; }
-  .origin-table .season-name { font-weight: 700; writing-mode: vertical-lr; letter-spacing: 2px; }
-  .origin-table .months { font-size: 12px; font-weight: 600; color: var(--text); }
-  .origin-table .months small { display: block; font-size: 10px; color: var(--text-light); font-weight: 400; margin-top: 2px; }
-  .origin-table .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; color: #fff; font-size: 11px; font-weight: 700; margin: 2px; white-space: nowrap; }
-  .origin-table .tag.peak { background: var(--peak); }
-  .origin-table .tag.flat { background: var(--flat); }
-  .origin-table .tag.valley { background: var(--valley); }
-  .origin-table .price { font-size: 15px; font-weight: 800; white-space: nowrap; }
-  .origin-table .price.peak { color: var(--peak); }
-  .origin-table .price.flat { color: #d68a24; }
-  .origin-table .price.valley { color: var(--valley); }
-  .origin-table .price small { display: block; font-size: 10px; color: var(--text-light); font-weight: 400; }
-
-  @media (max-width: 720px) {
-    .origin-table { font-size: 12px; }
-    .origin-table th, .origin-table td { padding: 8px 4px; }
-    .origin-table .tag { font-size: 10px; padding: 2px 5px; }
-  }
-</style>
-</head>
-<body>
-<div class="wrap">
-
-  <header>
-    <h1>⚡ 充电桩分时计费配置</h1>
-    <p>全年固定 13 段时段划分（00:00 - 24:00），三季通用 ｜ 高峰 0.85674 ／ 平时 0.5464 ／ 低谷 0.23606 元/度</p>
-  </header>
-
-  <!-- 12 个月 × 13 段价格矩阵（x轴=月份，y轴=时间段） -->
-  <div class="section-title">全年 12 个月 × 13 段价格矩阵</div>
-  <div class="card">
-    <div class="legend">
-      <span class="item"><span class="dot peak"></span>高峰 0.85674</span>
-      <span class="item"><span class="dot flat"></span>平时 0.5464</span>
-      <span class="item"><span class="dot valley"></span>低谷 0.23606</span>
-      <span class="item"><span class="dot spring"></span>春秋季</span>
-      <span class="item"><span class="dot summer"></span>夏季</span>
-      <span class="item"><span class="dot winter"></span>冬季</span>
-      <span class="cur-tip"><span class="dot"></span>当月</span>
-    </div>
-    <div class="matrix-wrap"><table class="matrix" id="matrixTable"></table></div>
-    <div class="footer-note" style="margin-top:10px;text-align:left;line-height:2;">
-      每格为该月该时段生效电价（元/度），底色表示峰/平/谷类型；表头月份底色区分季节，蓝框列为当月。
-    </div>
-  </div>
-
-  <!-- 原始分时电价表（图片数据） -->
-  <div class="section-title">原始分时电价表（图片数据）</div>
-  <div class="card">
-    <table class="origin-table" id="originTable"></table>
-  </div>
-
-  <div class="footer-note">
-    数据来源：分时电价表图片整理 ｜ 价格单位：元/千瓦时（每度）<br>
-    高峰 0.85674 ｜ 平时 0.5464 ｜ 低谷 0.23606 元/度<br>
-    数据为图片内容整理，如有出入请以官方公布为准。
-  </div>
-</div>
-
-<script>
-// ============ 基础数据（来自分时电价表图片） ============
-const BASE_PRICES = { peak: 0.85674, flat: 0.5464, valley: 0.23606 };
-const TYPE_NAME = { peak: '高峰', flat: '平时', valley: '低谷' };
-const TYPE_SHORT = { peak: '峰', flat: '平', valley: '谷' };
-
-// ---- 固定 13 段（三季边界的并集，00:00-24:00 不重不漏）----
-const PERIODS = [
-  { start: 0,  end: 1,  label: '00:00~01:00' },
-  { start: 1,  end: 7,  label: '01:00~07:00' },
-  { start: 7,  end: 8,  label: '07:00~08:00' },
-  { start: 8,  end: 10, label: '08:00~10:00' },
-  { start: 10, end: 11, label: '10:00~11:00' },
-  { start: 11, end: 12, label: '11:00~12:00' },
-  { start: 12, end: 16, label: '12:00~16:00' },
-  { start: 16, end: 17, label: '16:00~17:00' },
-  { start: 17, end: 18, label: '17:00~18:00' },
-  { start: 18, end: 20, label: '18:00~20:00' },
-  { start: 20, end: 22, label: '20:00~22:00' },
-  { start: 22, end: 23, label: '22:00~23:00' },
-  { start: 23, end: 24, label: '23:00~24:00' }
-];
-
-// ---- 三季：每段在第 k 段（索引对齐 PERIODS）的类型 ----
-const SEASONS = {
-  spring: { name: '春秋季', months: [3, 4, 5, 6, 10, 11], types: ['valley','valley','valley','flat','peak','peak','flat','flat','peak','peak','peak','valley','valley'] },
-  summer: { name: '夏季', months: [7, 8, 9], types: ['flat','valley','flat','flat','flat','peak','peak','peak','peak','flat','peak','peak','flat'] },
-  winter: { name: '冬季', months: [12, 1, 2], types: ['valley','valley','valley','flat','peak','peak','flat','peak','peak','peak','peak','flat','flat'] }
-};
-
-const SEASON_OF_MONTH = {};
-Object.keys(SEASONS).forEach(k => SEASONS[k].months.forEach(m => { SEASON_OF_MONTH[m] = k; }));
-
-const CSS_CLASS = { spring: 'season-spring', summer: 'season-summer', winter: 'season-winter' };
-
-// 原始图片数据（用于下方原始分时电价表）
-const ORIGIN_ROWS = [
-  {
-    season: '春秋季', months: '3-6月、10月、11月',
-    peaks:  [{ t: '10:00~12:00' }, { t: '17:00~22:00' }],
-    flats:  [{ t: '8:00~10:00' }, { t: '12:00~17:00' }],
-    valleys: [{ t: '22:00~次日8:00' }]
-  },
-  {
-    season: '夏季', months: '7-9月',
-    peaks:  [{ t: '11:00~18:00' }, { t: '20:00~23:00' }],
-    flats:  [{ t: '7:00~11:00' }, { t: '18:00~20:00' }, { t: '23:00~次日1:00' }],
-    valleys: [{ t: '1:00~7:00' }]
-  },
-  {
-    season: '冬季', months: '12月、1月、2月',
-    peaks:  [{ t: '10:00~12:00' }, { t: '16:00~22:00' }],
-    flats:  [{ t: '8:00~10:00' }, { t: '12:00~16:00' }, { t: '22:00~24:00' }],
-    valleys: [{ t: '0:00~8:00' }]
-  }
-];
-
-// ============ 12 个月 × 13 段价格矩阵（x轴=月份，y轴=时间段） ============
-function renderMatrix() {
-  const t = document.getElementById('matrixTable');
-  const curMonth = new Date().getMonth() + 1; // 当月列高亮
-  let h = '<thead><tr><th>时段</th>';
-  for (let m = 1; m <= 12; m++) {
-    const key = SEASON_OF_MONTH[m];
-    h += '<th class="' + CSS_CLASS[key] + (m === curMonth ? ' cur' : '') + '">' + m + '月</th>';
-  }
-  h += '</tr></thead><tbody>';
-
-  PERIODS.forEach((p, idx) => {
-    h += '<tr><th>' + p.label + '</th>';
-    for (let m = 1; m <= 12; m++) {
-      const key = SEASON_OF_MONTH[m];
-      const type = SEASONS[key].types[idx];
-      const cur = m === curMonth ? ' cur' : '';
-      h += '<td class="t-' + type + cur + '"><span class="val">' + BASE_PRICES[type] +
-        '</span><span class="mini t-' + type + '">' + TYPE_SHORT[type] + '</span></td>';
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>充电桩分时计费配置</title>
+  <style>
+    :root {
+      --peak: #ff6b5e;
+      --peak-bg: #3a1d22;
+      --flat: #f5b453;
+      --flat-bg: #3a2b18;
+      --valley: #3ecf7a;
+      --valley-bg: #173a26;
+      --primary: #5b9bd5;
+      --primary-dark: #3a78b5;
+      --bg: #0f1526;
+      --card: #171f33;
+      --th-bg: #1d2740;
+      --text: #e2e8f0;
+      --text-light: #94a3b8;
+      --border: #2a3550;
+      --radius: 14px;
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
     }
-    h += '</tr>';
-  });
-  t.innerHTML = h + '</tbody>';
-}
 
-// ============ 原始分时电价表（图片数据） ============
-const wrapTag = (items, cls) => items.map(x => '<span class="tag ' + cls + '">' + x.t + '</span>').join('');
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
 
-function renderOrigin() {
-  const t = document.getElementById('originTable');
-  let h = '<thead><tr><th style="min-width:90px;">季节</th><th>适用月份</th>' +
-    '<th>高峰时段<span class="price peak">' + BASE_PRICES.peak + '<small>元/度</small></span></th>' +
-    '<th>平时段<span class="price flat">' + BASE_PRICES.flat + '<small>元/度</small></span></th>' +
-    '<th>低谷时段<span class="price valley">' + BASE_PRICES.valley + '<small>元/度</small></span></th></tr></thead><tbody>';
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      background: linear-gradient(160deg, #0c1222 0%, var(--bg) 40%, #131c30 100%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
 
-  ORIGIN_ROWS.forEach(row => {
-    h += '<tr><td class="season-name">' + row.season + '</td>' +
-      '<td class="months">' + row.months + '</td>' +
-      '<td>' + wrapTag(row.peaks, 'peak') + '</td>' +
-      '<td>' + wrapTag(row.flats, 'flat') + '</td>' +
-      '<td>' + wrapTag(row.valleys, 'valley') + '</td></tr>';
-  });
-  t.innerHTML = h + '</tbody>';
-}
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+    }
 
-renderMatrix();
-renderOrigin();
-</script>
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    header h1 {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      background: linear-gradient(90deg, #7db3e6, #4a90d9);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    header p {
+      color: var(--text-light);
+      font-size: 13px;
+      margin-top: 6px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 18px;
+      border: 1px solid var(--border);
+    }
+
+    /* 区块标题 */
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 16px 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title::before {
+      content: '';
+      width: 4px;
+      height: 16px;
+      border-radius: 2px;
+      background: var(--primary);
+    }
+
+    /* 月度价格矩阵 */
+    .matrix-wrap {
+      overflow-x: auto;
+    }
+
+    .matrix {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .matrix th,
+    .matrix td {
+      border: 1px solid var(--border);
+      padding: 8px 4px;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .matrix thead th {
+      background: var(--th-bg);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    .matrix tbody th {
+      background: var(--th-bg);
+      color: var(--text);
+      font-weight: 600;
+      text-align: left;
+      padding-left: 10px;
+    }
+
+    .matrix thead th.season-spring {
+      background: #1b3a26;
+      color: #7fd69a;
+    }
+
+    .matrix thead th.season-summer {
+      background: #3a2b16;
+      color: #f0b46a;
+    }
+
+    .matrix thead th.season-winter {
+      background: #1d3a5c;
+      color: #8fc4f2;
+    }
+
+    .matrix tbody th.season-spring {
+      background: #1b3a26;
+      color: #7fd69a;
+    }
+
+    .matrix tbody th.season-summer {
+      background: #3a2b16;
+      color: #f0b46a;
+    }
+
+    .matrix tbody th.season-winter {
+      background: #1d3a5c;
+      color: #8fc4f2;
+    }
+
+    .matrix td.t-peak {
+      background: var(--peak-bg);
+      color: #ff8d82;
+    }
+
+    .matrix td.t-flat {
+      background: var(--flat-bg);
+      color: #f5c274;
+    }
+
+    .matrix td.t-valley {
+      background: var(--valley-bg);
+      color: #5fd992;
+    }
+
+    .matrix td .val {
+      font-weight: 800;
+      font-size: 12px;
+    }
+
+    .matrix th.cur,
+    .matrix td.cur {
+      outline: 1px solid var(--primary);
+    }
+
+    .matrix .mini {
+      display: inline-block;
+      margin-top: 3px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .matrix .mini.t-peak {
+      background: var(--peak);
+    }
+
+    .matrix .mini.t-flat {
+      background: var(--flat);
+    }
+
+    .matrix .mini.t-valley {
+      background: var(--valley);
+    }
+
+    /* 当前时段行高亮（矩阵） */
+    .matrix tr.now-row td {}
+
+    .matrix tr.now-row>th {
+      background: #23344f;
+    }
+
+    .matrix .now-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--primary);
+    }
+
+    .legend .now-tip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      color: #7db3e6;
+    }
+
+    .legend .now-tip .dot {
+      background: var(--primary);
+      box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--primary);
+    }
+
+    /* 原始表当前时段标注 */
+    .origin-table .tag.now {
+      outline: 1px solid var(--primary);
+    }
+
+    /* 图例 */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--text-light);
+      margin: 6px 0 10px;
+    }
+
+    .legend .item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+
+    .legend .dot.peak {
+      background: var(--peak);
+    }
+
+    .legend .dot.flat {
+      background: var(--flat);
+    }
+
+    .legend .dot.valley {
+      background: var(--valley);
+    }
+
+    .legend .dot.spring {
+      background: #1b3a26;
+      border: 1px solid #7fd69a;
+    }
+
+    .legend .dot.summer {
+      background: #3a2b16;
+      border: 1px solid #f0b46a;
+    }
+
+    .legend .dot.winter {
+      background: #1d3a5c;
+      border: 1px solid #8fc4f2;
+    }
+
+    .legend .cur-tip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend .cur-tip .dot {
+      background: var(--card);
+      border: 2px solid var(--primary);
+    }
+
+    .footer-note {
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-light);
+      margin-top: 20px;
+      line-height: 1.8;
+    }
+
+    /* 原始分时电价表（图片数据） */
+    .origin-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .origin-table th,
+    .origin-table td {
+      border: 1px solid var(--border);
+      padding: 10px 8px;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    .origin-table thead th {
+      background: var(--th-bg);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .origin-table .season-row {
+      background: #141c2c;
+    }
+
+    .origin-table .season-name {
+      font-weight: 700;
+      writing-mode: vertical-lr;
+      letter-spacing: 2px;
+    }
+
+    .origin-table .months {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .origin-table .months small {
+      display: block;
+      font-size: 10px;
+      color: var(--text-light);
+      font-weight: 400;
+      margin-top: 2px;
+    }
+
+    .origin-table .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      margin: 2px;
+      white-space: nowrap;
+    }
+
+    .origin-table .tag.peak {
+      background: var(--peak);
+    }
+
+    .origin-table .tag.flat {
+      background: var(--flat);
+    }
+
+    .origin-table .tag.valley {
+      background: var(--valley);
+    }
+
+    .origin-table .price {
+      font-size: 15px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .origin-table .price.peak {
+      color: var(--peak);
+    }
+
+    .origin-table .price.flat {
+      color: #f0b45c;
+    }
+
+    .origin-table .price.valley {
+      color: var(--valley);
+    }
+
+    .origin-table .price small {
+      display: block;
+      font-size: 10px;
+      color: var(--text-light);
+      font-weight: 400;
+    }
+
+    @media (max-width: 720px) {
+      body {
+        padding: 14px 8px 40px;
+      }
+
+      header h1 {
+        font-size: 20px;
+      }
+
+      header p {
+        font-size: 12px;
+      }
+
+      .card {
+        padding: 12px 8px;
+      }
+
+      .section-title {
+        font-size: 14px;
+      }
+
+      .matrix {
+        font-size: 11px;
+      }
+
+      .matrix th,
+      .matrix td {
+        padding: 6px 3px;
+      }
+
+      .matrix thead th,
+      .matrix tbody th {
+        font-size: 11px;
+      }
+
+      .matrix td .val {
+        font-size: 11px;
+      }
+
+      .matrix .mini {
+        font-size: 8px;
+        padding: 0 5px;
+        margin-top: 2px;
+      }
+
+      .legend {
+        gap: 8px 10px;
+        font-size: 11px;
+      }
+
+      .origin-table {
+        font-size: 12px;
+      }
+
+      .origin-table th,
+      .origin-table td {
+        padding: 8px 4px;
+      }
+
+      .origin-table .tag {
+        font-size: 10px;
+        padding: 2px 5px;
+      }
+
+      .footer-note {
+        font-size: 10px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+
+    <header>
+      <h1>⚡ 充电桩分时计费配置</h1>
+      <p>全年固定 13 段时段划分（00:00 - 24:00），三季通用 ｜ 高峰 1.08 ／ 平时 0.8 ／ 低谷 0.48 元/度</p>
+    </header>
+
+    <!-- 12 个月 × 13 段价格矩阵（x轴=月份，y轴=时间段） -->
+    <div class="section-title">全年 12 个月 × 13 段价格矩阵</div>
+    <div class="card">
+      <div class="legend">
+        <span class="item"><span class="dot peak"></span>高峰 1.08</span>
+        <span class="item"><span class="dot flat"></span>平时 0.8</span>
+        <span class="item"><span class="dot valley"></span>低谷 0.48</span>
+        <span class="item"><span class="dot spring"></span>春秋季</span>
+        <span class="item"><span class="dot summer"></span>夏季</span>
+        <span class="item"><span class="dot winter"></span>冬季</span>
+        <span class="cur-tip"><span class="dot"></span>当月</span>
+        <span class="now-tip"><span class="dot"></span>当前时段 <span id="matrixNowTip"></span></span>
+      </div>
+      <div class="matrix-wrap">
+        <table class="matrix" id="matrixTable"></table>
+      </div>
+      <div class="footer-note" style="margin-top:10px;text-align:left;line-height:2;">
+        每格为该月该时段生效的电价（元/度），底色表示峰/平/谷类型；蓝框列为当月，蓝色上下边线行为当前时段；价格按类型对应显示。
+      </div>
+    </div>
+
+    <!-- 原始分时电价表（图片数据） -->
+    <div class="section-title">原始分时电价表（图片数据）</div>
+    <div class="card">
+      <table class="origin-table" id="originTable"></table>
+      <div class="footer-note" style="margin-top:10px;text-align:left;line-height:2;">
+        当前时段：<span id="originNowTip"></span>（已在表格中用蓝框标注对应时段）
+      </div>
+    </div>
+
+    <div class="footer-note">
+      数据来源：分时电价表图片整理 ｜ 价格单位：元/千瓦时（每度）<br>
+      高峰 1.08 ｜ 平时 0.8 ｜ 低谷 0.48 元/度（矩阵内按类型对应显示）<br>
+      数据为图片内容整理，如有出入请以官方公布为准。
+    </div>
+  </div>
+
+  <script>
+    // ============ 基础数据（来自分时电价表图片） ============
+    const BASE_PRICES = { peak: 0.85674, flat: 0.5464, valley: 0.23606 };
+    // 仅在矩阵中按类型对应显示的计费价格（对应“我的价格”上限）
+    const PRICE = { peak: '1.08', flat: '0.8', valley: '0.48' };
+    const TYPE_NAME = { peak: '高峰', flat: '平时', valley: '低谷' };
+    const TYPE_SHORT = { peak: '峰', flat: '平', valley: '谷' };
+
+    // ---- 固定 13 段（三季边界的并集，00:00-24:00 不重不漏）----
+    const PERIODS = [
+      { start: 0, end: 1, label: '00:00~01:00' },
+      { start: 1, end: 7, label: '01:00~07:00' },
+      { start: 7, end: 8, label: '07:00~08:00' },
+      { start: 8, end: 10, label: '08:00~10:00' },
+      { start: 10, end: 11, label: '10:00~11:00' },
+      { start: 11, end: 12, label: '11:00~12:00' },
+      { start: 12, end: 16, label: '12:00~16:00' },
+      { start: 16, end: 17, label: '16:00~17:00' },
+      { start: 17, end: 18, label: '17:00~18:00' },
+      { start: 18, end: 20, label: '18:00~20:00' },
+      { start: 20, end: 22, label: '20:00~22:00' },
+      { start: 22, end: 23, label: '22:00~23:00' },
+      { start: 23, end: 24, label: '23:00~24:00' }
+    ];
+
+    // ---- 三季：每段在第 k 段（索引对齐 PERIODS）的类型 ----
+    const SEASONS = {
+      spring: { name: '春秋季', months: [3, 4, 5, 6, 10, 11], types: ['valley', 'valley', 'valley', 'flat', 'peak', 'peak', 'flat', 'flat', 'peak', 'peak', 'peak', 'valley', 'valley'] },
+      summer: { name: '夏季', months: [7, 8, 9], types: ['flat', 'valley', 'flat', 'flat', 'flat', 'peak', 'peak', 'peak', 'peak', 'flat', 'peak', 'peak', 'flat'] },
+      winter: { name: '冬季', months: [12, 1, 2], types: ['valley', 'valley', 'valley', 'flat', 'peak', 'peak', 'flat', 'peak', 'peak', 'peak', 'peak', 'flat', 'flat'] }
+    };
+
+    const SEASON_OF_MONTH = {};
+    Object.keys(SEASONS).forEach(k => SEASONS[k].months.forEach(m => { SEASON_OF_MONTH[m] = k; }));
+
+    const CSS_CLASS = { spring: 'season-spring', summer: 'season-summer', winter: 'season-winter' };
+
+    // 原始图片数据（用于下方原始分时电价表）
+    const ORIGIN_ROWS = [
+      {
+        season: '春秋季', months: '3-6月、10月、11月',
+        peaks: [{ t: '10:00~12:00' }, { t: '17:00~22:00' }],
+        flats: [{ t: '8:00~10:00' }, { t: '12:00~17:00' }],
+        valleys: [{ t: '22:00~次日8:00' }]
+      },
+      {
+        season: '夏季', months: '7-9月',
+        peaks: [{ t: '11:00~18:00' }, { t: '20:00~23:00' }],
+        flats: [{ t: '7:00~11:00' }, { t: '18:00~20:00' }, { t: '23:00~次日1:00' }],
+        valleys: [{ t: '1:00~7:00' }]
+      },
+      {
+        season: '冬季', months: '12月、1月、2月',
+        peaks: [{ t: '10:00~12:00' }, { t: '16:00~22:00' }],
+        flats: [{ t: '8:00~10:00' }, { t: '12:00~16:00' }, { t: '22:00~24:00' }],
+        valleys: [{ t: '0:00~8:00' }]
+      }
+    ];
+
+    // ============ 当前时间 / 当前时段相关 ============
+    function currentTimeHours() {
+      const n = new Date();
+      return n.getHours() + n.getMinutes() / 60;
+    }
+    // 当前时间落在 PERIODS 的第几个时段
+    function currentPeriodIndex() {
+      const t = currentTimeHours();
+      return PERIODS.findIndex(p => t >= p.start && t < p.end);
+    }
+    // 解析 '10:00~12:00' / '22:00~次日8:00' 为 [start,end]（小时，跨天时 end>24）
+    function parseRange(str) {
+      const overnight = str.indexOf('次日') >= 0;
+      const parts = str.replace('次日', '').split('~');
+      const toH = s => { const a = s.trim().split(':'); return Number(a[0]) + Number(a[1]) / 60; };
+      return [toH(parts[0]), toH(parts[1]) + (overnight ? 24 : 0)];
+    }
+    // 当前小时 t 是否落在 [s,e)（e>24 表示跨天时段）
+    function inHoursRange(t, s, e) {
+      return e <= 24 ? (t >= s && t < e) : (t >= s || t < e - 24);
+    }
+
+    // ============ 12 个月 × 13 段价格矩阵（第 1 列=当前月份，其后按月升序） ============
+    function renderMatrix() {
+      const t = document.getElementById('matrixTable');
+      const curMonth = new Date().getMonth() + 1; // 当月列高亮
+      const monthOrder = [curMonth].concat(
+        Array.from({ length: 12 }, (_, i) => i + 1).filter(m => m !== curMonth)
+      );
+      const nowIdx = currentPeriodIndex();
+      let h = '<thead><tr><th>时段</th>';
+      monthOrder.forEach(m => {
+        const key = SEASON_OF_MONTH[m];
+        h += '<th class="' + CSS_CLASS[key] + (m === curMonth ? ' cur' : '') + '">' + m + '月</th>';
+      });
+      h += '</tr></thead><tbody>';
+
+      PERIODS.forEach((p, idx) => {
+        const isNow = idx === nowIdx;
+        h += '<tr class="' + (isNow ? 'now-row' : '') + '"><th>' + p.label +
+          (isNow ? '<span class="now-badge">当前</span>' : '') + '</th>';
+        monthOrder.forEach(m => {
+          const key = SEASON_OF_MONTH[m];
+          const type = SEASONS[key].types[idx];
+          const cur = m === curMonth ? ' cur' : '';
+          h += '<td class="t-' + type + cur + '"><span class="val">' + PRICE[type] +
+            '</span><span class="mini t-' + type + '">' + TYPE_SHORT[type] + '</span></td>';
+        });
+        h += '</tr>';
+      });
+      t.innerHTML = h + '</tbody>';
+    }
+
+    // ============ 原始分时电价表（图片数据） ============
+    const wrapTag = (items, cls) => items.map(x => '<span class="tag ' + cls + '">' + x.t + '</span>').join('');
+
+    function renderOrigin() {
+      const t = document.getElementById('originTable');
+      const curMonth = new Date().getMonth() + 1;
+      const curSeason = SEASON_OF_MONTH[curMonth];
+      const nowT = currentTimeHours();
+      let h = '<thead><tr><th style="min-width:90px;">季节</th><th>适用月份</th>' +
+        '<th>高峰时段<span class="price peak">' + BASE_PRICES.peak + '<small>元/度</small></span></th>' +
+        '<th>平时段<span class="price flat">' + BASE_PRICES.flat + '<small>元/度</small></span></th>' +
+        '<th>低谷时段<span class="price valley">' + BASE_PRICES.valley + '<small>元/度</small></span></th></tr></thead><tbody>';
+
+      ORIGIN_ROWS.forEach(row => {
+        const isCurSeason = row.season === SEASONS[curSeason].name;
+        const tag = (items, cls) => items.map(x => {
+          const rg = parseRange(x.t);
+          const now = isCurSeason && inHoursRange(nowT, rg[0], rg[1]);
+          return '<span class="tag ' + cls + (now ? ' now' : '') + '">' + x.t + '</span>';
+        }).join('');
+        h += '<tr><td class="season-name">' + row.season + '</td>' +
+          '<td class="months">' + row.months + '</td>' +
+          '<td>' + tag(row.peaks, 'peak') + '</td>' +
+          '<td>' + tag(row.flats, 'flat') + '</td>' +
+          '<td>' + tag(row.valleys, 'valley') + '</td></tr>';
+      });
+      t.innerHTML = h + '</tbody>';
+    }
+
+    renderMatrix();
+    renderOrigin();
+
+    // ============ 填充“当前时段”提示 ============
+    (function () {
+      const curMonth = new Date().getMonth() + 1;
+      const curSeason = SEASON_OF_MONTH[curMonth];
+      const idx = currentPeriodIndex();
+      const nowT = currentTimeHours();
+      const mi = document.getElementById('matrixNowTip');
+      if (mi && idx >= 0) {
+        mi.textContent = PERIODS[idx].label + ' · ' + TYPE_NAME[SEASONS[curSeason].types[idx]];
+      }
+      const oi = document.getElementById('originNowTip');
+      if (oi && idx >= 0) {
+        let label = '';
+        ORIGIN_ROWS.forEach(row => {
+          if (row.season !== SEASONS[curSeason].name) return;
+          [[row.peaks, 'peak'], [row.flats, 'flat'], [row.valleys, 'valley']].forEach(pair => {
+            pair[0].forEach(x => {
+              const rg = parseRange(x.t);
+              if (inHoursRange(nowT, rg[0], rg[1])) label = x.t + '（' + TYPE_NAME[pair[1]] + '）';
+            });
+          });
+        });
+        oi.textContent = label || (PERIODS[idx].label + '（' + TYPE_NAME[SEASONS[curSeason].types[idx]] + '）');
+      }
+    })();
+  </script>
 </body>
+
 </html>
