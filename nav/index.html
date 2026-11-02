@@ -17,24 +17,23 @@
   .btn { border: none; border-radius: 10px; padding: 9px 18px; font-size: 14px; cursor: pointer; background: #1e293b; color: #e2e8f0; }
   .btn:active { transform: scale(.97); }
   .btn.primary { background: #38bdf8; color: #082f49; font-weight: bold; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-  .card { background: #1e293b; border-radius: 14px; padding: 16px; display: flex; gap: 12px; align-items: flex-start; border: 1px solid transparent; }
-  .card:hover { border-color: #334155; }
-  .icon { font-size: 32px; line-height: 1; width: 44px; text-align: center; flex-shrink: 0; }
+  .grid { display: block; background: #1e293b; border-radius: 14px; overflow: hidden; }
+  .card { background: transparent; border-radius: 0; padding: 12px 14px; display: flex; gap: 10px; align-items: center; border: none; border-bottom: 1px solid #0f172a; position: relative; }
+  .card:last-child { border-bottom: none; }
+  .card:hover { border-color: transparent; background: #232f45; }
+  .card.ghost { position: fixed; left: 0; top: 0; margin: 0; z-index: 100; pointer-events: none; opacity: .95; box-shadow: 0 14px 34px rgba(0,0,0,.55); background: #1e293b; border-radius: 14px; border-bottom: none; }
+  .drop-slot { border: 2px dashed #38bdf8; border-radius: 14px; background: rgba(56,189,248,.08); pointer-events: none; }
+  body.sorting, body.sorting * { user-select: none !important; -webkit-user-select: none !important; }
+  body.sorting { cursor: grabbing; }
   .info { flex: 1; min-width: 0; }
-  .name { font-size: 16px; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .path { font-size: 12px; color: #38bdf8; margin-top: 2px; word-break: break-all; }
-  .desc { font-size: 12px; color: #94a3b8; margin-top: 4px; line-height: 1.5; }
-  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
-  .dot { font-size: 12px; color: #94a3b8; }
-  .dot i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #475569; margin-right: 5px; }
-  .dot.on i { background: #22c55e; box-shadow: 0 0 8px rgba(34,197,94,.8); }
-  .dot.on { color: #86efac; }
+  .name { font-size: 15px; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rowops { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+  .iconbtn { border: none; background: transparent; font-size: 15px; padding: 4px 6px; cursor: pointer; border-radius: 6px; line-height: 1; flex-shrink: 0; }
+  .iconbtn:hover { background: #0f172a; }
+  .grip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; color: #64748b; font-size: 14px; letter-spacing: 1px; padding: 4px 6px; border-radius: 6px; line-height: 1; flex-shrink: 0; }
+  .grip:active { cursor: grabbing; background: #0f172a; }
+  .path { font-size: 12px; color: #38bdf8; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .go { text-decoration: none; background: #38bdf8; color: #082f49; font-weight: bold; font-size: 13px; border-radius: 8px; padding: 7px 16px; }
-  .ops { display: flex; gap: 8px; margin-top: 10px; }
-  .op { flex: 1; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 7px 0; font-size: 13px; cursor: pointer; }
-  .op:active { transform: scale(.97); }
-  .op.danger { color: #f87171; border-color: #7f1d1d; }
   .error { background: #7f1d1d; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; display: none; }
   .empty { text-align: center; color: #94a3b8; margin: 24px 0; }
   .mask { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
@@ -46,6 +45,11 @@
   .modal input:focus { border-color: #38bdf8; }
   .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
   .modal-actions .btn { flex: 1; }
+  .trash-item { display: flex; align-items: center; gap: 8px; padding: 9px 4px; border-bottom: 1px solid #334155; font-size: 14px; }
+  .trash-item .tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trash-item .tpath { font-size: 12px; color: #64748b; }
+  .mini { border: 1px solid #334155; background: #0f172a; color: #e2e8f0; border-radius: 7px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .mini.danger { color: #f87171; border-color: #7f1d1d; }
   footer { text-align: center; color: #475569; font-size: 12px; margin-top: 28px; line-height: 1.8; }
 </style>
 </head>
@@ -55,17 +59,27 @@
     <h1>🧭 站点导航</h1>
     <div class="stats">
       <div class="stat">共部署 <b id="total">0</b> 个站点</div>
-      <div class="stat">在线 <b id="online">0</b> 个</div>
     </div>
   </header>
   <div class="toolbar">
     <button class="btn primary" id="addBtn">＋ 添加站点</button>
+    <button class="btn" id="scanBtn">🔍 扫描收录</button>
+    <button class="btn" id="trashBtn">🗑 回收站</button>
     <button class="btn" id="resetBtn">恢复默认</button>
   </div>
   <div class="error" id="error"></div>
+  <div class="mask" id="trashMask">
+    <div class="modal" style="max-width:440px">
+      <h3>🗑 回收站（已删除，可恢复）</h3>
+      <div id="trashList"></div>
+      <div class="modal-actions">
+        <button class="btn" id="trashClose">关闭</button>
+      </div>
+    </div>
+  </div>
   <div class="grid" id="grid"></div>
   <div class="empty" id="empty" style="display:none">暂无站点，点击上方"添加站点"</div>
-  <footer>数据入库 Mongo，多端同步 · 修改 / 删除实时生效<br/>xiaoluabc.top/nav</footer>
+  <footer>数据入库 Mongo，多端同步 · 按住 ⋮⋮ 拖拽排序自动保存<br/>xiaoluabc.top/nav</footer>
 </div>
 
 <div class="mask" id="mask">
@@ -75,10 +89,6 @@
     <input id="fName" maxlength="20" placeholder="例如：打卡集星星" />
     <label>路径（以 / 开头）</label>
     <input id="fPath" maxlength="60" placeholder="例如：/star/" />
-    <label>图标（单个 emoji）</label>
-    <input id="fIcon" maxlength="8" placeholder="例如：⭐" />
-    <label>描述</label>
-    <input id="fDesc" maxlength="60" placeholder="例如：Vue3 + Express + Mongo" />
     <div class="modal-actions">
       <button class="btn" id="cancelBtn">取消</button>
       <button class="btn primary" id="saveBtn">保存</button>
@@ -113,20 +123,6 @@ function api(method, url, body) {
   });
 }
 
-function probe(card, path) {
-  var dot = card.querySelector(".dot");
-  fetch(path, { method: "HEAD", cache: "no-store" }).then(function (r) {
-    if (r.ok) {
-      dot.classList.add("on");
-      dot.innerHTML = "<i></i>在线";
-      var el = document.getElementById("online");
-      el.textContent = Number(el.textContent) + 1;
-    } else {
-      dot.innerHTML = "<i></i>" + r.status;
-    }
-  }).catch(function () { dot.innerHTML = "<i></i>离线"; });
-}
-
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
@@ -136,29 +132,169 @@ function esc(s) {
 function render(sites) {
   grid.innerHTML = "";
   document.getElementById("total").textContent = sites.length;
-  document.getElementById("online").textContent = "0";
   emptyEl.style.display = sites.length ? "none" : "block";
   sites.forEach(function (s) {
     var card = document.createElement("div");
     card.className = "card";
+    card.dataset.id = s._id;
     card.innerHTML =
-      '<div class="icon">' + esc(s.icon || "🌐") + "</div>" +
       '<div class="info">' +
         '<div class="name">' + esc(s.name) + "</div>" +
-        '<div class="path">' + esc(s.path) + "</div>" +
-        '<div class="desc">' + esc(s.desc || "") + "</div>" +
-        '<div class="foot"><span class="dot"><i></i>检测中</span>' +
-        '<a class="go" href="' + esc(s.path) + '">前往 →</a></div>' +
-        '<div class="ops"><button class="op editBtn">修改</button>' +
-        '<button class="op danger delBtn">删除</button></div>' +
+      "</div>" +
+      '<div class="rowops">' +
+        '<a class="go" href="' + esc(s.path) + '">前往 →</a>' +
+        '<span class="grip" title="按住拖拽排序">⋮⋮</span>' +
+        '<button class="iconbtn editBtn" title="修改">✏️</button>' +
+        '<button class="iconbtn delBtn" title="删除">🗑️</button>' +
       "</div>";
     card.querySelector(".editBtn").onclick = function () { openModal(s); };
     card.querySelector(".delBtn").onclick = function () {
-      if (!confirm("确定删除「" + s.name + "」吗？")) return;
+      if (!confirm("删除「" + s.name + "」？将移入回收站，可恢复。")) return;
       api("DELETE", "/sites/" + s._id).then(load).catch(function (e) { showError("删除失败：" + e.message); });
     };
     grid.appendChild(card);
-    probe(card, s.path);
+    bindDrag(card);
+  });
+}
+
+var dragSt = null;
+
+function sameIds(a, b) {
+  if (a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function orderIdsWith(st) {
+  var out = [];
+  Array.prototype.forEach.call(grid.children, function (n) {
+    if (n === st.holder) out.push(st.card.dataset.id);
+    else if (n.classList && n.classList.contains("card") && n !== st.card) out.push(n.dataset.id);
+  });
+  return out;
+}
+
+function currentIds() {
+  return Array.prototype.map.call(grid.querySelectorAll(".card"), function (c) { return c.dataset.id; });
+}
+
+function bindDrag(card) {
+  card.addEventListener("pointerdown", function (e) {
+    if (!e.isPrimary) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    if (dragSt) return;
+    if (e.target.closest("a,button,input,textarea,select")) return;
+    var fromGrip = !!e.target.closest(".grip");
+    e.preventDefault();
+    dragSt = {
+      card: card, pid: e.pointerId, ptype: e.pointerType || "mouse",
+      sx: e.clientX, sy: e.clientY, fromGrip: fromGrip,
+      active: false, timer: 0, holder: null, origIds: null, lockScroll: null
+    };
+    if (dragSt.ptype === "touch" && !fromGrip) {
+      dragSt.timer = setTimeout(function () { pickupDrag(dragSt, dragSt.sx, dragSt.sy); }, 350);
+    }
+    window.addEventListener("pointermove", onDragMove);
+    window.addEventListener("pointerup", onDragUp);
+    window.addEventListener("pointercancel", onDragCancel);
+  });
+}
+
+function pickupDrag(st, cx, cy) {
+  if (!st || st.active) return;
+  st.active = true;
+  clearTimeout(st.timer);
+  var card = st.card;
+  var r = card.getBoundingClientRect();
+  st.origIds = currentIds();
+  st.ox = cx - r.left;
+  st.oy = cy - r.top;
+  var holder = document.createElement("div");
+  holder.className = "drop-slot";
+  holder.style.height = r.height + "px";
+  card.parentNode.insertBefore(holder, card);
+  st.holder = holder;
+  card.classList.add("ghost");
+  card.style.width = r.width + "px";
+  moveGhost(st, cx, cy);
+  document.body.classList.add("sorting");
+  if (st.ptype === "touch") {
+    st.lockScroll = function (ev) { ev.preventDefault(); };
+    document.addEventListener("touchmove", st.lockScroll, { passive: false });
+  }
+  try { if (navigator.vibrate) navigator.vibrate(20); } catch (err) {}
+}
+
+function moveGhost(st, cx, cy) {
+  st.card.style.left = (cx - st.ox) + "px";
+  st.card.style.top = (cy - st.oy) + "px";
+}
+
+function onDragMove(e) {
+  var st = dragSt;
+  if (!st || e.pointerId !== st.pid) return;
+  if (!st.active) {
+    if (st.ptype === "touch" && !st.fromGrip) return;
+    if (Math.abs(e.clientX - st.sx) + Math.abs(e.clientY - st.sy) <= 6) return;
+    pickupDrag(st, e.clientX, e.clientY);
+    return;
+  }
+  moveGhost(st, e.clientX, e.clientY);
+  var el = document.elementFromPoint(e.clientX, e.clientY);
+  var target = el && el.closest ? el.closest(".card") : null;
+  if (!target || target === st.card || !grid.contains(target)) return;
+  var r = target.getBoundingClientRect();
+  var after = ((e.clientX - r.left) / r.width + (e.clientY - r.top) / r.height) > 1;
+  if (after) grid.insertBefore(st.holder, target.nextSibling);
+  else grid.insertBefore(st.holder, target);
+}
+
+function teardownDrag(st) {
+  clearTimeout(st.timer);
+  window.removeEventListener("pointermove", onDragMove);
+  window.removeEventListener("pointerup", onDragUp);
+  window.removeEventListener("pointercancel", onDragCancel);
+  if (st.lockScroll) document.removeEventListener("touchmove", st.lockScroll);
+  document.body.classList.remove("sorting");
+  var card = st.card;
+  card.classList.remove("ghost");
+  card.style.width = "";
+  card.style.left = "";
+  card.style.top = "";
+  if (st.holder && st.holder.parentNode) {
+    st.holder.parentNode.insertBefore(card, st.holder);
+    st.holder.parentNode.removeChild(st.holder);
+  }
+  dragSt = null;
+}
+
+function onDragUp(e) {
+  var st = dragSt;
+  if (!st || e.pointerId !== st.pid) return;
+  var wasActive = st.active;
+  var orig = st.origIds;
+  teardownDrag(st);
+  if (!wasActive) return;
+  var ids = currentIds();
+  if (sameIds(orig, ids)) return;
+  api("PUT", "/sites/order", { ids: ids }).then(function () { load(); }).catch(function (err) {
+    showError("排序保存失败：" + err.message);
+    load();
+  });
+}
+
+function onDragCancel(e) {
+  var st = dragSt;
+  if (!st || (e && e.pointerId !== st.pid)) return;
+  var wasActive = st.active;
+  var orig = st.origIds;
+  teardownDrag(st);
+  if (!wasActive) return;
+  var ids = currentIds();
+  if (sameIds(orig, ids)) return;
+  api("PUT", "/sites/order", { ids: ids }).then(function () { load(); }).catch(function (err) {
+    showError("排序保存失败：" + err.message);
+    load();
   });
 }
 
@@ -174,8 +310,6 @@ function openModal(s) {
   document.getElementById("modalTitle").textContent = s ? "修改站点" : "添加站点";
   document.getElementById("fName").value = s ? s.name : "";
   document.getElementById("fPath").value = s ? s.path : "";
-  document.getElementById("fIcon").value = s ? (s.icon || "") : "";
-  document.getElementById("fDesc").value = s ? (s.desc || "") : "";
   mask.classList.add("show");
 }
 function closeModal() { mask.classList.remove("show"); }
@@ -186,9 +320,7 @@ mask.onclick = function (e) { if (e.target === mask) closeModal(); };
 document.getElementById("saveBtn").onclick = function () {
   var body = {
     name: document.getElementById("fName").value.trim(),
-    path: document.getElementById("fPath").value.trim(),
-    icon: document.getElementById("fIcon").value.trim(),
-    desc: document.getElementById("fDesc").value.trim()
+    path: document.getElementById("fPath").value.trim()
   };
   var p = editingId
     ? api("PUT", "/sites/" + editingId, body)
@@ -199,6 +331,53 @@ document.getElementById("resetBtn").onclick = function () {
   if (!confirm("恢复为默认 7 个站点？当前修改将丢失。")) return;
   api("POST", "/reset").then(load).catch(function (e) { showError("恢复失败：" + e.message); });
 };
+document.getElementById("scanBtn").onclick = function () {
+  var btn = this;
+  btn.disabled = true;
+  api("POST", "/scan").then(function (r) {
+    var msg = "扫描完成：新增 " + (r.added || []).length + " 个" +
+      ((r.added || []).map(function (a) { return a.path; }).join(" ") || "") +
+      "，已存在跳过 " + (r.skipped || 0) + " 个" + (r.message ? "（" + r.message + "）" : "");
+    alert(msg);
+    load();
+  }).catch(function (e) { showError("扫描失败：" + e.message); })
+  .then(function () { btn.disabled = false; });
+};
+var trashMask = document.getElementById("trashMask");
+document.getElementById("trashBtn").onclick = function () {
+  trashMask.classList.add("show");
+  var box = document.getElementById("trashList");
+  box.innerHTML = "加载中…";
+  api("GET", "/sites?hidden=1").then(function (list) {
+    if (!list.length) { box.innerHTML = '<div class="empty">回收站是空的</div>'; return; }
+    box.innerHTML = "";
+    list.forEach(function (s) {
+      var row = document.createElement("div");
+      row.className = "trash-item";
+      row.innerHTML =
+        '<span class="tname">' + esc(s.name) + ' <span class="tpath">' + esc(s.path) + "</span></span>";
+      var back = document.createElement("button");
+      back.className = "mini";
+      back.textContent = "恢复";
+      back.onclick = function () {
+        api("PUT", "/sites/" + s._id, { hidden: false }).then(function () { load(); openTrash(); }).catch(function (e) { showError("恢复失败：" + e.message); });
+      };
+      var hard = document.createElement("button");
+      hard.className = "mini danger";
+      hard.textContent = "彻底删除";
+      hard.onclick = function () {
+        if (!confirm("彻底删除「" + s.name + "」？不可恢复。")) return;
+        api("DELETE", "/sites/" + s._id + "?hard=1").then(function () { load(); openTrash(); }).catch(function (e) { showError("删除失败：" + e.message); });
+      };
+      row.appendChild(back);
+      row.appendChild(hard);
+      box.appendChild(row);
+    });
+  }).catch(function (e) { box.innerHTML = "加载失败：" + esc(e.message); });
+};
+function openTrash() { document.getElementById("trashBtn").click(); }
+document.getElementById("trashClose").onclick = function () { trashMask.classList.remove("show"); };
+trashMask.onclick = function (e) { if (e.target === trashMask) trashMask.classList.remove("show"); };
 
 load();
 </script>
