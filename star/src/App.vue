@@ -5,7 +5,7 @@
       <div class="stats">
         <div class="stat">一共收集 <b>{{ stats.total }}</b> 颗</div>
         <div class="stat">可兑换 <b>{{ stats.available }}</b> 颗</div>
-        <div class="stat">已兑换 <b>{{ stats.rewards }}</b> 次</div>
+        <div class="stat redeemed-stat">已兑换 <b>{{ stats.rewards }}</b> 次</div>
         <div class="stat bonus-stat">奖励星 <b>{{ stats.bonus || 0 }}</b> 颗</div>
       </div>
       <div class="actions">
@@ -13,9 +13,7 @@
           {{ stats.checkedToday ? '今日已打卡 ✅' : '今日打卡 +1 ⭐' }}
         </button>
         <button class="btn warn" :disabled="stats.available < 1" @click="openRedeem">换取 🎁</button>
-        <button class="btn ghost" @click="loadAll">刷新</button>
       </div>
-      <p class="tip">规则：每天打卡得 1 颗星星，可选额外奖励 1-3 颗（同格重叠展示） · 有可兑换星星即可点击「换取」（可选择 1 到可用颗数，默认 5 颗，按最早攒下的顺序消耗，剩下的继续累积） · 换取后星星变灰</p>
     </header>
 
     <main>
@@ -24,13 +22,17 @@
       <div v-else class="history-bar">
         <span class="history-label">{{ showHistory ? '全部打卡记录' : '本周打卡' }}</span>
         <button class="btn ghost small" @click="showHistory = !showHistory">
-          {{ showHistory ? '收起往期' : `查看往期${historyCount ? `（${historyCount}天）` : ''}` }}
+          {{ showHistory ? '收起往期' : `查看往期（还有${historyCount}期）` }}
         </button>
       </div>
 
-      <!-- 二维展示：每天一格，奖励星同格重叠，每 5 格一行 -->
+      <!-- 二维展示：本周与往期都按周一~周日对齐，每行 7 格 -->
       <div v-for="(row, rowIndex) in rows" :key="rowIndex" class="row">
-        <div class="stars">
+        <div class="stars-col">
+          <div v-if="row.weekGrid" class="week-header">
+            <span v-for="d in weekDays" :key="d">{{ d }}</span>
+          </div>
+          <div class="stars" :class="{ 'week-grid': row.weekGrid }">
           <div
             v-for="(c, i) in row.slots"
             :key="i"
@@ -40,7 +42,7 @@
             @click="c && openDetail(c)"
           >
             <template v-if="c">
-              <i v-if="c.total > 1" class="count-badge">×{{ c.total }}</i>
+              <i v-if="c.total > 1" class="count-badge">{{ c.total }}</i>
               <div class="stack">
                 <span
                   v-for="(st, k) in c.stars"
@@ -57,12 +59,13 @@
             </template>
           </div>
         </div>
+        </div>
         <div class="side">
           <template v-if="row.status === 'redeemed'">
             <span class="badge">已换：{{ row.rewardContent }}</span>
           </template>
           <template v-else>
-            <span class="progress">{{ row.filled }}/5格 · {{ row.remainingCount }}颗</span>
+            <span class="progress">{{ row.filled }}/{{ row.slots.length }}格 · {{ row.remainingCount }}颗</span>
           </template>
         </div>
       </div>
@@ -84,6 +87,8 @@
         </button>
       </div>
     </section>
+
+    <p class="tip">规则：每天打卡得 1 颗星星，可选额外奖励 1-3 颗（同格重叠展示） · 有可兑换星星即可点击「换取」（可选择 1 到可用颗数，默认 5 颗，按最早攒下的顺序消耗，剩下的继续累积） · 换取后星星变灰</p>
 
     <!-- 打卡格详情：日期 + 本格颗数 -->
     <div v-if="detail" class="mask" @click.self="detail = null">
@@ -212,7 +217,9 @@ import { ref, computed, onMounted } from 'vue'
 import { devFetch } from './devMock'
 
 // 本地 dev 环境后端接口不可用时用 localStorage 模拟；线上构建始终走真实接口
-const apiFetch = (url, options) => (import.meta.env.DEV ? devFetch(url, options) : fetch(url, options))
+// 接口前缀跟随构建基路径：根路径部署为 ''（→ /api/...），子路径部署（如 /star/）为 '/star'
+const API_BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
+const apiFetch = (url, options) => (import.meta.env.DEV ? devFetch(url, options) : fetch(API_BASE + url, options))
 
 const stars = ref([])
 const rewards = ref([])
@@ -229,6 +236,7 @@ const adjustReward = ref(null)
 const adjustCount = ref(1)
 const showHistory = ref(false)
 const showAllRewards = ref(false)
+const weekDays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 // 同一次打卡（含奖励）合成一格：按 bonusGroup 聚合，老数据无 bonusGroup 则每颗独立一格
 const cells = computed(() => {
@@ -270,7 +278,46 @@ const weekCells = computed(() => {
   return cells.value.filter(c => new Date(c.date).getTime() >= start)
 })
 const historyCount = computed(() => cells.value.length - weekCells.value.length)
-const displayCells = computed(() => (showHistory.value ? cells.value : weekCells.value))
+
+function dateKey(d) {
+  const dt = new Date(d)
+  return `${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`
+}
+
+// 本周按周一~周日生成 7 个槽位，打卡记录落在对应星期上（未打卡的星期留空）
+const weekSlots = computed(() => {
+  const start = startOfWeek()
+  const map = new Map()
+  for (const s of stars.value) {
+    const t = new Date(s.acquiredAt)
+    if (t.getTime() < start.getTime() || t.getTime() >= start.getTime() + 7 * 24 * 3600 * 1000) continue
+    const key = dateKey(s.acquiredAt)
+    if (!map.has(key)) map.set(key, [])
+    map.get(key).push(s)
+  }
+  const slots = []
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start)
+    d.setDate(start.getDate() + i)
+    const group = map.get(dateKey(d)) || []
+    if (group.length === 0) {
+      slots.push(null)
+      continue
+    }
+    const sorted = [...group].sort((a, b) => (a.isBonus ? 1 : -1))
+    slots.push({
+      key: sorted[0].bonusGroup || String(sorted[0]._id),
+      stars: sorted,
+      date: sorted[0].acquiredAt,
+      total: sorted.length,
+      bonusCount: sorted.filter(s => s.isBonus).length,
+      allRedeemed: sorted.every(s => s.redeemed),
+      anyRedeemed: sorted.some(s => s.redeemed),
+      rewardContent: sorted.find(s => s.rewardContent)?.rewardContent || ''
+    })
+  }
+  return slots
+})
 
 // 换取记录默认只展示最近 3 条
 const visibleRewards = computed(() =>
@@ -282,25 +329,68 @@ const unredeemedIds = computed(() =>
   cells.value.flatMap(c => c.stars).filter(s => !s.redeemed).map(s => s._id)
 )
 
-// 每 5 格切一行，补空位形成二维展示；
-// 「换取」按钮落在第 5 颗未兑换星所在行（累计满 5 颗即可换，不要求该行满格）
+// 往期按周一~周日对齐，每周一行 7 格；
+// 「换取」状态落在第 1 颗未兑换星所在的周
 const rows = computed(() => {
-  const list = displayCells.value
-  // 找到第 1 颗未兑换星所在格，进而确定所在行
+  if (!showHistory.value) {
+    const slots = weekSlots.value
+    const weekStars = slots.filter(Boolean).flatMap(c => c.stars)
+    return [{
+      slots,
+      status: 'collecting',
+      rewardContent: '',
+      filled: slots.filter(Boolean).length,
+      remainingCount: weekStars.filter(s => !s.redeemed).length,
+      weekGrid: true
+    }]
+  }
+  const list = cells.value
+  // 找到第 1 颗未兑换星所在格，进而确定所在周
   let need = 1
-  let redeemCellIndex = -1
-  for (let i = 0; i < list.length && need > 0; i++) {
-    const n = list[i].stars.filter(s => !s.redeemed).length
-    if (n >= need) { redeemCellIndex = i; break }
+  let redeemCell = null
+  for (const c of list) {
+    const n = c.stars.filter(s => !s.redeemed).length
+    if (n >= need) { redeemCell = c; break }
     need -= n
   }
-  const redeemRowIndex = redeemCellIndex === -1 ? -1 : Math.floor(redeemCellIndex / 5)
+  const redeemWeekStart = redeemCell ? startOfWeek(new Date(redeemCell.date)).getTime() : -1
+  // 按周一为起点把打卡格分到各周
+  const weekMap = new Map()
+  for (const c of list) {
+    const ws = startOfWeek(new Date(c.date)).getTime()
+    if (!weekMap.has(ws)) weekMap.set(ws, [])
+    weekMap.get(ws).push(c)
+  }
+  const weekKeys = [...weekMap.keys()].sort((a, b) => a - b)
   const out = []
-  for (let i = 0; i < list.length; i += 5) {
-    const rowIndex = i / 5
-    const group = list.slice(i, i + 5)
-    const slots = [...group]
-    while (slots.length < 5) slots.push(null)
+  for (const ws of weekKeys) {
+    const group = weekMap.get(ws)
+    // 同一天可能存在多条历史记录（老数据无 bonusGroup），合并到同一格，避免互相覆盖
+    const dayMap = new Map()
+    for (const c of group) {
+      const k = dateKey(c.date)
+      const exist = dayMap.get(k)
+      if (!exist) {
+        dayMap.set(k, c)
+        continue
+      }
+      const merged = [...exist.stars, ...c.stars].sort((a, b) => (a.isBonus ? 1 : -1))
+      dayMap.set(k, {
+        ...exist,
+        stars: merged,
+        total: merged.length,
+        bonusCount: merged.filter(s => s.isBonus).length,
+        allRedeemed: merged.every(s => s.redeemed),
+        anyRedeemed: merged.some(s => s.redeemed),
+        rewardContent: exist.rewardContent || c.rewardContent
+      })
+    }
+    const slots = []
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(ws)
+      d.setDate(d.getDate() + i)
+      slots.push(dayMap.get(dateKey(d)) || null)
+    }
     const allStars = group.flatMap(c => c.stars)
     const remainingCount = allStars.filter(s => !s.redeemed).length
     let status = 'collecting'
@@ -309,20 +399,17 @@ const rows = computed(() => {
       status = 'redeemed'
       const contents = [...new Set(allStars.map(s => s.rewardContent).filter(Boolean))]
       rewardContent = contents.length > 1 ? `共${contents.length}次兑换` : (contents[0] || '')
-    } else if (rowIndex === redeemRowIndex) {
+    } else if (ws === redeemWeekStart) {
       status = 'redeemable'
     }
     out.push({
       slots,
       status,
       rewardContent,
-      filled: group.length,
-      remainingCount
+      filled: dayMap.size,
+      remainingCount,
+      weekGrid: true
     })
-  }
-  // 还没满一行时也展示一行进度（如果正好整除则加一个空行提示）
-  if (list.length % 5 === 0) {
-    out.push({ slots: [null, null, null, null, null], status: 'collecting', rewardContent: '', filled: 0, remainingCount: 0 })
   }
   return out
 })
@@ -500,7 +587,7 @@ onMounted(loadAll)
 .stat { background: #1e293b; padding: 8px 16px; border-radius: 10px; }
 .stat b { color: #facc15; font-size: 20px; }
 .actions { display: flex; gap: 10px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
-.tip { color: #94a3b8; font-size: 13px; line-height: 1.6; padding: 0 4px; }
+.tip { color: #94a3b8; font-size: 13px; line-height: 1.6; padding: 0 4px; margin-top: 24px; text-align: center; }
 .history-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
 .rewards-more { justify-content: center; }
 .history-label { font-size: 13px; color: #94a3b8; }
@@ -512,22 +599,29 @@ onMounted(loadAll)
 .btn.warn { background: #f97316; color: #fff; font-weight: bold; }
 .btn.warn:disabled { background: #475569; color: #cbd5e1; cursor: not-allowed; }
 .btn.ghost { background: #1e293b; color: #e2e8f0; }
-.row { display: flex; align-items: center; gap: 12px; background: #1e293b; border-radius: 14px; padding: 14px; margin-top: 12px; min-width: 0; }
-.stars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; flex: 1; min-width: 0; }
-.star { width: 100%; min-width: 0; aspect-ratio: 0.9 / 1; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: clamp(24px, 7vw, 38px); color: #facc15; text-shadow: 0 0 12px rgba(250,204,21,.6); cursor: pointer; background: #0f172a; border-radius: 12px; padding: 4px 2px; position: relative; overflow: visible; }
-.star small { font-size: 11px; color: #94a3b8; text-shadow: none; }
-.star.gray { color: #475569; text-shadow: none; filter: grayscale(1); }
-.star.empty { color: #334155; cursor: default; }
-.star.cell.has-bonus { border: 1px solid rgba(192,132,252,.45); }
-.stack { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 54px; }
+.row { display: flex; align-items: center; gap: 14px; background: #1e293b; border-radius: 14px; padding: 16px; margin-top: 16px; min-width: 0; }
+.stars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; flex: 1; min-width: 0; align-items: start; }
+.stars-col { flex: 1; min-width: 0; }
+.week-header { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; text-align: center; font-size: 12px; color: #94a3b8; }
+.stars.week-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.star { width: 100%; min-width: 0; box-sizing: border-box; aspect-ratio: 0.9 / 1; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: clamp(24px, 7vw, 38px); color: #facc15; text-shadow: 0 0 12px rgba(250,204,21,.6); cursor: pointer; background: #0f172a; border-radius: 12px; padding: 4px 2px; position: relative; overflow: visible; }
+.star.cell:not(.empty) { justify-content: flex-end; padding-top: 4px; padding-bottom: 14px; }
+.star small { display: block; max-width: 100%; font-size: 11px; color: #94a3b8; text-shadow: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.star.gray { color: #d4b73c; text-shadow: none; opacity: .72; }
+.star.empty { color: #334155; cursor: default; margin: 0; }
+.star.cell.has-bonus { box-shadow: inset 0 0 0 1px rgba(192,132,252,.2); }
+.stack { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 54px; flex-shrink: 0; }
 .layer { position: relative; z-index: 2; margin: 0; width: auto; height: auto; display: inline-block; line-height: 1; color: #facc15; text-shadow: 0 0 12px rgba(250,204,21,.6); }
 .layer-bonus { position: absolute; z-index: 1; transform: translate(-50%, -50%); }
-.layer-bonus { color: #c084fc; text-shadow: 0 0 14px rgba(192,132,252,.7); }
-.star.gray .layer { color: #475569; text-shadow: none; }
-.layer.layer-used { color: #475569; text-shadow: none; }
-.count-badge { position: absolute; top: -8px; right: -6px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: #f97316; color: #fff; font-size: 12px; font-style: normal; font-weight: bold; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.4); z-index: 10; }
-.bonus-tag { font-style: normal; color: #c084fc; margin-left: 3px; }
-.bonus-stat b { color: #c084fc !important; }
+.layer-bonus { color: #a78bfa; opacity: .5; text-shadow: none; }
+.star.gray .layer { color: #d4b73c; text-shadow: none; }
+.star.gray .layer-bonus { color: #d4b73c; }
+.layer.layer-used { color: #d4b73c; opacity: .7; text-shadow: none; }
+.layer.layer-bonus.layer-used { color: #d4b73c; }
+.count-badge { position: absolute; top: -7px; right: -6px; height: 12px; padding: 1px 5px; border-radius: 11px; background: #f97316; color: #fff; font-size: 12px; font-style: normal; font-weight: bold; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); z-index: 10; }
+.bonus-tag { font-style: normal; color: #9d8bc4; opacity: .7; margin-left: 3px; }
+.bonus-stat b { color: #b9a6e0 !important; }
+.redeemed-stat b { color: #b9a6e0 !important; }
 .modal-tip { color: #94a3b8; font-size: 14px; margin: 8px 0 0; }
 .modal-tip .hl { color: #facc15; font-size: 16px; }
 .modal-preview { font-size: 14px; }
@@ -575,16 +669,21 @@ onMounted(loadAll)
 
 /* 手机端：≤640px */
 @media (max-width: 640px) {
-  .page { padding: 16px 12px calc(40px + env(safe-area-inset-bottom)); }
-  .stats { gap: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stat { padding: 8px 6px; font-size: 12px; text-align: center; }
-  .stat b { font-size: 17px; display: block; margin-top: 2px; }
+  .page { padding: 12px 12px calc(40px + env(safe-area-inset-bottom)); }
+  .stats { gap: 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 8px 0; }
+  .stat { padding: 5px 2px; font-size: 11px; text-align: center; border-radius: 8px; line-height: 1.3; }
+  .stat b { font-size: 15px; display: block; margin-top: 1px; }
   .bonus-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .actions .btn.primary { flex: 1 1 100%; }
-  .actions .btn.ghost { flex: 1; }
-  .tip { font-size: 12px; }
-  .row { flex-direction: column; align-items: stretch; padding: 12px; gap: 10px; }
+  .actions { flex-wrap: nowrap; gap: 6px; margin-top: 6px; }
+  .actions .btn { flex: 1 1 0; min-width: 0; padding: 8px 4px; font-size: 13px; min-height: 40px; white-space: nowrap; }
+  .tip { font-size: 12px; margin-top: 18px; }
+  .row { flex-direction: column; align-items: stretch; padding: 12px; gap: 12px; margin-top: 12px; }
   .stars { gap: 6px; }
+  .week-header { gap: 6px; font-size: 11px; margin-bottom: 10px; }
+  .stars.week-grid { gap: 6px; }
+  .stars.week-grid .star { min-height: 54px; font-size: clamp(16px, 5vw, 24px); }
+  .stars.week-grid .star.cell:not(.empty) { padding-top: 2px; padding-bottom: 4px; }
+  .stars.week-grid .stack { height: 30px; }
   .star { border-radius: 10px; min-height: 60px; }
   .stack { height: 44px; }
   .star small { font-size: 10px; transform: scale(.92); }
