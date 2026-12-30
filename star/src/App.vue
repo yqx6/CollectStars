@@ -12,13 +12,21 @@
         <button class="btn primary" :disabled="stats.checkedToday || loading" @click="openCheckin">
           {{ stats.checkedToday ? '今日已打卡 ✅' : '今日打卡 +1 ⭐' }}
         </button>
+        <button class="btn warn" :disabled="stats.available < 1" @click="openRedeem">换取 🎁</button>
         <button class="btn ghost" @click="loadAll">刷新</button>
       </div>
-      <p class="tip">规则：每天打卡得 1 颗星星，可选额外奖励 1-3 颗（同格重叠展示） · 攒够 5 颗即可点击「换取」（每次只消耗最早攒下的 5 颗，剩下的继续累积） · 换取后星星变灰</p>
+      <p class="tip">规则：每天打卡得 1 颗星星，可选额外奖励 1-3 颗（同格重叠展示） · 有可兑换星星即可点击「换取」（可选择 1 到可用颗数，默认 5 颗，按最早攒下的顺序消耗，剩下的继续累积） · 换取后星星变灰</p>
     </header>
 
     <main>
       <div v-if="stars.length === 0" class="empty">还没有星星，快点击上方打卡开始收集吧～</div>
+
+      <div v-else class="history-bar">
+        <span class="history-label">{{ showHistory ? '全部打卡记录' : '本周打卡' }}</span>
+        <button class="btn ghost small" @click="showHistory = !showHistory">
+          {{ showHistory ? '收起往期' : `查看往期${historyCount ? `（${historyCount}天）` : ''}` }}
+        </button>
+      </div>
 
       <!-- 二维展示：每天一格，奖励星同格重叠，每 5 格一行 -->
       <div v-for="(row, rowIndex) in rows" :key="rowIndex" class="row">
@@ -50,10 +58,7 @@
           </div>
         </div>
         <div class="side">
-          <template v-if="row.status === 'redeemable'">
-            <button class="btn warn" @click="openRedeem">换取 🎁</button>
-          </template>
-          <template v-else-if="row.status === 'redeemed'">
+          <template v-if="row.status === 'redeemed'">
             <span class="badge">已换：{{ row.rewardContent }}</span>
           </template>
           <template v-else>
@@ -66,9 +71,17 @@
     <section class="rewards">
       <h2>🎁 换取记录</h2>
       <div v-if="rewards.length === 0" class="empty">暂无兑换记录</div>
-      <div v-for="r in rewards" :key="r._id" class="reward-card">
+      <div v-for="r in visibleRewards" :key="r._id" class="reward-card">
         <div><b>{{ r.content }}</b></div>
-        <div class="meta">{{ formatDate(r.createdAt) }} · 用掉 {{ r.stars?.length || 5 }} 颗星</div>
+        <div class="meta">
+          {{ formatDate(r.createdAt) }} · 用掉 {{ r.stars?.length || 5 }} 颗星
+          <button class="link-btn" @click="openAdjust(r)">调整数量</button>
+        </div>
+      </div>
+      <div v-if="rewards.length > 3" class="history-bar rewards-more">
+        <button class="btn ghost small" @click="showAllRewards = !showAllRewards">
+          {{ showAllRewards ? '收起' : `还有 ${rewards.length - 3} 条` }}
+        </button>
       </div>
     </section>
 
@@ -109,8 +122,24 @@
     <!-- 换取弹窗：输入或选择奖励内容 -->
     <div v-if="redeemRow !== null" class="mask" @click.self="redeemRow = null">
       <div class="modal">
-        <h3>换取 5 颗星星 🎁</h3>
-        <p class="modal-tip">本次消耗最早攒下的 5 颗，兑换后还剩 <b class="hl">{{ redeemRow.leftover }}</b> 颗继续累积；可手动输入，也可从历史奖励中下拉选择或点标签快速填入</p>
+        <h3>换取 {{ redeemCount }} 颗星星 🎁</h3>
+        <p class="modal-tip">本次消耗最早攒下的 {{ redeemCount }} 颗，兑换后还剩 <b class="hl">{{ redeemLeftover }}</b> 颗继续累积；可手动输入，也可从历史奖励中下拉选择或点标签快速填入</p>
+        <div class="redeem-count">
+          <span class="redeem-count-label">使用星星数量</span>
+          <div class="stepper">
+            <button class="step-btn" :disabled="redeemCount <= 1" @click="setRedeemCount(redeemCount - 1)">−</button>
+            <input
+              class="step-input"
+              type="number"
+              :min="1"
+              :max="redeemRow.available"
+              :value="redeemCount"
+              @change="onRedeemCountInput"
+            />
+            <button class="step-btn" :disabled="redeemCount >= redeemRow.available" @click="setRedeemCount(redeemCount + 1)">+</button>
+          </div>
+          <span class="redeem-count-hint">可选 1 ~ {{ redeemRow.available }} 颗，当前可用 {{ redeemRow.available }} 颗</span>
+        </div>
         <div class="combo">
           <input
             v-model="rewardContent"
@@ -148,11 +177,42 @@
         </div>
       </div>
     </div>
+    <!-- 调整某次兑换使用的星星数量 -->
+    <div v-if="adjustReward !== null" class="mask" @click.self="adjustReward = null">
+      <div class="modal">
+        <h3>调整星星数量 ⭐</h3>
+        <p class="modal-tip">奖励「{{ adjustReward.content }}」当前使用 <b class="hl">{{ adjustReward.stars?.length || 5 }}</b> 颗星；减少会退回多余的星星（保留最早获得的），增加会补入最早的未兑换星星</p>
+        <div class="redeem-count">
+          <span class="redeem-count-label">使用星星数量</span>
+          <div class="stepper">
+            <button class="step-btn" :disabled="adjustCount <= 1" @click="setAdjustCount(adjustCount - 1)">−</button>
+            <input
+              class="step-input"
+              type="number"
+              :min="1"
+              :max="adjustMax"
+              :value="adjustCount"
+              @change="onAdjustCountInput"
+            />
+            <button class="step-btn" :disabled="adjustCount >= adjustMax" @click="setAdjustCount(adjustCount + 1)">+</button>
+          </div>
+          <span class="redeem-count-hint">可选 1 ~ {{ adjustMax }} 颗（当前可用 {{ stats.available }} 颗）</span>
+        </div>
+        <div class="modal-actions">
+          <button class="btn ghost" @click="adjustReward = null">取消</button>
+          <button class="btn warn" :disabled="adjustCount === (adjustReward.stars?.length || 5)" @click="confirmAdjust">确认调整</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { devFetch } from './devMock'
+
+// 本地 dev 环境后端接口不可用时用 localStorage 模拟；线上构建始终走真实接口
+const apiFetch = (url, options) => (import.meta.env.DEV ? devFetch(url, options) : fetch(url, options))
 
 const stars = ref([])
 const rewards = ref([])
@@ -160,10 +220,15 @@ const stats = ref({ total: 0, available: 0, redeemed: 0, rewards: 0, bonus: 0, b
 const loading = ref(false)
 const detail = ref(null)
 const redeemRow = ref(null)
+const redeemCount = ref(5)
 const rewardContent = ref('')
 const showSuggest = ref(false)
 const checkinModal = ref(false)
 const bonusPick = ref(0)
+const adjustReward = ref(null)
+const adjustCount = ref(1)
+const showHistory = ref(false)
+const showAllRewards = ref(false)
 
 // 同一次打卡（含奖励）合成一格：按 bonusGroup 聚合，老数据无 bonusGroup 则每颗独立一格
 const cells = computed(() => {
@@ -189,6 +254,29 @@ const cells = computed(() => {
   })
 })
 
+// 当前周起始时间（周一 00:00）
+function startOfWeek(d = new Date()) {
+  const start = new Date(d)
+  start.setHours(0, 0, 0, 0)
+  const day = start.getDay() // 0 周日
+  const diff = day === 0 ? 6 : day - 1
+  start.setDate(start.getDate() - diff)
+  return start
+}
+
+// 本周打卡格 / 往期打卡格
+const weekCells = computed(() => {
+  const start = startOfWeek().getTime()
+  return cells.value.filter(c => new Date(c.date).getTime() >= start)
+})
+const historyCount = computed(() => cells.value.length - weekCells.value.length)
+const displayCells = computed(() => (showHistory.value ? cells.value : weekCells.value))
+
+// 换取记录默认只展示最近 3 条
+const visibleRewards = computed(() =>
+  showAllRewards.value ? rewards.value : rewards.value.slice(0, 3)
+)
+
 // 按获得顺序列出所有未兑换星星 id（每次兑换只消耗最早的 5 颗，剩余继续累积）
 const unredeemedIds = computed(() =>
   cells.value.flatMap(c => c.stars).filter(s => !s.redeemed).map(s => s._id)
@@ -197,9 +285,9 @@ const unredeemedIds = computed(() =>
 // 每 5 格切一行，补空位形成二维展示；
 // 「换取」按钮落在第 5 颗未兑换星所在行（累计满 5 颗即可换，不要求该行满格）
 const rows = computed(() => {
-  const list = cells.value
-  // 找到第 5 颗未兑换星所在格，进而确定所在行
-  let need = 5
+  const list = displayCells.value
+  // 找到第 1 颗未兑换星所在格，进而确定所在行
+  let need = 1
   let redeemCellIndex = -1
   for (let i = 0; i < list.length && need > 0; i++) {
     const n = list[i].stars.filter(s => !s.redeemed).length
@@ -287,9 +375,9 @@ function shortDate(d) {
 
 async function loadAll() {
   const [s, r, st] = await Promise.all([
-    fetch('/api/stars').then(r => r.json()),
-    fetch('/api/rewards').then(r => r.json()),
-    fetch('/api/stats').then(r => r.json())
+    apiFetch('/api/stars').then(r => r.json()),
+    apiFetch('/api/rewards').then(r => r.json()),
+    apiFetch('/api/stats').then(r => r.json())
   ])
   stars.value = s
   rewards.value = r
@@ -299,7 +387,7 @@ async function loadAll() {
 async function checkin() {
   loading.value = true
   try {
-    const res = await fetch('/api/checkin', {
+    const res = await apiFetch('/api/checkin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bonus: bonusPick.value })
@@ -320,27 +408,84 @@ function openCheckin() {
 function confirmCheckin() { return checkin() }
 
 function openDetail(c) { detail.value = c }
+const redeemLeftover = computed(() =>
+  redeemRow.value ? Math.max(0, redeemRow.value.available - redeemCount.value) : 0
+)
+
 function openRedeem() {
+  const available = unredeemedIds.value.length
+  redeemCount.value = Math.min(5, available)
   redeemRow.value = {
-    starIds: unredeemedIds.value.slice(0, 5),
-    leftover: unredeemedIds.value.length - 5
+    available
   }
   rewardContent.value = ''
   showSuggest.value = false
+}
+
+function clampRedeemCount(n) {
+  const available = redeemRow.value?.available || 1
+  const num = Math.floor(Number(n))
+  if (!Number.isFinite(num)) return Math.min(5, available)
+  return Math.max(1, Math.min(available, num))
+}
+function setRedeemCount(n) {
+  redeemCount.value = clampRedeemCount(n)
+}
+function onRedeemCountInput(e) {
+  redeemCount.value = clampRedeemCount(e.target.value)
+  e.target.value = redeemCount.value
 }
 function pickContent(c) {
   rewardContent.value = c
   showSuggest.value = false
 }
 async function confirmRedeem() {
-  const res = await fetch('/api/redeem', {
+  const count = clampRedeemCount(redeemCount.value)
+  const res = await apiFetch('/api/redeem', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content: rewardContent.value, starIds: redeemRow.value.starIds })
+    body: JSON.stringify({
+      content: rewardContent.value,
+      starIds: unredeemedIds.value.slice(0, count)
+    })
   })
   const data = await res.json()
   if (!res.ok) return alert(data.message)
   redeemRow.value = null
+  await loadAll()
+}
+
+const adjustMax = computed(() =>
+  adjustReward.value
+    ? (adjustReward.value.stars?.length || 5) + (stats.value.available || 0)
+    : 1
+)
+function openAdjust(r) {
+  adjustReward.value = r
+  adjustCount.value = r.stars?.length || 5
+}
+function clampAdjust(n) {
+  const num = Math.floor(Number(n))
+  if (!Number.isFinite(num)) return adjustReward.value ? (adjustReward.value.stars?.length || 5) : 1
+  return Math.max(1, Math.min(adjustMax.value, num))
+}
+function setAdjustCount(n) {
+  adjustCount.value = clampAdjust(n)
+}
+function onAdjustCountInput(e) {
+  adjustCount.value = clampAdjust(e.target.value)
+  e.target.value = adjustCount.value
+}
+async function confirmAdjust() {
+  const count = clampAdjust(adjustCount.value)
+  const res = await apiFetch(`/api/rewards/${adjustReward.value._id}/adjust`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ count })
+  })
+  const data = await res.json()
+  if (!res.ok) return alert(data.message)
+  adjustReward.value = null
   await loadAll()
 }
 
@@ -356,11 +501,16 @@ onMounted(loadAll)
 .stat b { color: #facc15; font-size: 20px; }
 .actions { display: flex; gap: 10px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
 .tip { color: #94a3b8; font-size: 13px; line-height: 1.6; padding: 0 4px; }
+.history-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
+.rewards-more { justify-content: center; }
+.history-label { font-size: 13px; color: #94a3b8; }
+.btn.small { min-height: 32px; padding: 6px 12px; font-size: 13px; }
 .btn { border: none; border-radius: 10px; padding: 10px 18px; font-size: 15px; min-height: 44px; }
 .btn:active { transform: scale(.97); }
 .btn.primary { background: #facc15; color: #111; font-weight: bold; }
 .btn.primary:disabled { background: #475569; color: #cbd5e1; cursor: not-allowed; }
 .btn.warn { background: #f97316; color: #fff; font-weight: bold; }
+.btn.warn:disabled { background: #475569; color: #cbd5e1; cursor: not-allowed; }
 .btn.ghost { background: #1e293b; color: #e2e8f0; }
 .row { display: flex; align-items: center; gap: 12px; background: #1e293b; border-radius: 14px; padding: 14px; margin-top: 12px; min-width: 0; }
 .stars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; flex: 1; min-width: 0; }
@@ -391,7 +541,9 @@ onMounted(loadAll)
 .rewards { margin-top: 28px; }
 .rewards h2 { font-size: clamp(17px, 4.5vw, 20px); margin: 0 0 4px; }
 .reward-card { background: #1e293b; border-radius: 12px; padding: 12px 16px; margin-top: 8px; word-break: break-all; }
-.reward-card .meta { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+.reward-card .meta { font-size: 12px; color: #94a3b8; margin-top: 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.link-btn { background: transparent; border: 1px solid #475569; color: #facc15; border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
+.link-btn:active { transform: scale(.97); }
 .empty { text-align: center; color: #94a3b8; margin: 16px 0; }
 .mask { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
 .modal { background: #1e293b; border-radius: 14px; padding: 20px; width: 100%; max-width: 380px; max-height: calc(100dvh - 32px); overflow-y: auto; }
@@ -399,6 +551,14 @@ onMounted(loadAll)
 .modal input { width: 100%; padding: 12px 10px; border-radius: 8px; border: 1px solid #334155; margin: 12px 0; background: #0f172a; color: #fff; font-size: 16px; }
 .combo { position: relative; margin-top: 12px; }
 .combo input { margin: 0; }
+.redeem-count { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.redeem-count-label { font-size: 14px; color: #cbd5e1; }
+.stepper { display: inline-flex; align-items: center; gap: 8px; }
+.stepper .step-btn { width: 38px; height: 38px; flex-shrink: 0; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #facc15; font-size: 20px; font-weight: bold; line-height: 1; cursor: pointer; }
+.stepper .step-btn:disabled { color: #475569; cursor: not-allowed; }
+.stepper .step-btn:active:not(:disabled) { transform: scale(.95); }
+.stepper .step-input { width: 68px; margin: 0; padding: 8px 6px; text-align: center; font-size: 16px; }
+.redeem-count-hint { font-size: 12px; color: #94a3b8; width: 100%; }
 .suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; margin: 6px 0 0; padding: 4px; list-style: none; background: #0f172a; border: 1px solid #334155; border-radius: 8px; max-height: 190px; overflow-y: auto; box-shadow: 0 10px 26px rgba(0,0,0,.5); }
 .suggest-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; border-radius: 6px; cursor: pointer; font-size: 14px; color: #e2e8f0; }
 .suggest-item:hover, .suggest-item.active { background: #1e293b; color: #facc15; }

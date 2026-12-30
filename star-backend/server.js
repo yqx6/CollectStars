@@ -71,7 +71,7 @@ app.post('/api/checkin', async (req, res) => {
   res.json({ stars, base: 1, bonus });
 });
 
-// 兑换：前端传 starIds（同格堆叠后一行可能对应 5+ 颗，只要数量 ≥ 5 即可兑换）+ content；若不传 starIds 则自动取最早的5颗未兑换
+// 兑换：前端传 starIds（可选 1 ~ 可用颗数）+ content；若不传 starIds 则自动取最早的 5 颗未兑换
 app.post('/api/redeem', async (req, res) => {
   const { content, starIds } = req.body;
   if (!content || !String(content).trim()) {
@@ -79,12 +79,12 @@ app.post('/api/redeem', async (req, res) => {
   }
   let stars;
   if (Array.isArray(starIds)) {
-    if (starIds.length < 5) return res.status(400).json({ message: '至少需要5颗星星才能兑换' });
+    if (starIds.length < 1) return res.status(400).json({ message: '至少需要1颗星星才能兑换' });
     stars = await Star.find({ _id: { $in: starIds }, redeemed: false });
     if (stars.length !== starIds.length) return res.status(400).json({ message: '所选星星中有已兑换的，请刷新重试' });
   } else {
     stars = await Star.find({ redeemed: false }).sort({ acquiredAt: 1 }).limit(5);
-    if (stars.length < 5) return res.status(400).json({ message: '可用星星不足5颗' });
+    if (stars.length < 1) return res.status(400).json({ message: '可用星星不足1颗' });
   }
   const reward = await Reward.create({
     content: String(content).trim(),
@@ -101,6 +101,43 @@ app.post('/api/redeem', async (req, res) => {
 app.get('/api/rewards', async (req, res) => {
   const rewards = await Reward.find().sort({ createdAt: -1 }).populate('stars');
   res.json(rewards);
+});
+
+// 调整某次兑换使用的星星数量：减少则退回多余的星星（按获得时间保留最早的），增加则补入最早的未兑换星星
+app.post('/api/rewards/:id/adjust', async (req, res) => {
+  const count = Number(req.body && req.body.count);
+  if (!Number.isInteger(count) || count < 1) {
+    return res.status(400).json({ message: '星星数量至少为1颗' });
+  }
+  const reward = await Reward.findById(req.params.id);
+  if (!reward) return res.status(404).json({ message: '兑换记录不存在' });
+  const currentIds = reward.stars.map(s => String(s));
+  const currentStars = await Star.find({ _id: { $in: currentIds } }).sort({ acquiredAt: 1 });
+  let nextStars = currentStars;
+  if (count < currentStars.length) {
+    // 退回多余的星星（保留最早获得的 count 颗）
+    const keep = currentStars.slice(0, count);
+    const release = currentStars.slice(count);
+    await Star.updateMany(
+      { _id: { $in: release.map(s => s._id) } },
+      { $set: { redeemed: false, rewardId: null } }
+    );
+    nextStars = keep;
+  } else if (count > currentStars.length) {
+    const need = count - currentStars.length;
+    const extra = await Star.find({ redeemed: false }).sort({ acquiredAt: 1 }).limit(need);
+    if (extra.length < need) {
+      return res.status(400).json({ message: `可用星星不足，最多只能调整到 ${currentStars.length + extra.length} 颗` });
+    }
+    await Star.updateMany(
+      { _id: { $in: extra.map(s => s._id) } },
+      { $set: { redeemed: true, rewardId: reward._id } }
+    );
+    nextStars = [...currentStars, ...extra].sort((a, b) => new Date(a.acquiredAt) - new Date(b.acquiredAt));
+  }
+  reward.stars = nextStars.map(s => s._id);
+  await reward.save();
+  res.json(reward);
 });
 
 // 统计：一共收集多少颗
