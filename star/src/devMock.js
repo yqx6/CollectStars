@@ -1,6 +1,12 @@
 // 仅本地开发（pnpm run dev / vite dev）使用的 localStorage 模拟后端，线上构建不会走这里
 const STARS_KEY = 'star_dev_mock_stars'
 const REWARDS_KEY = 'star_dev_mock_rewards'
+const GIFTS_KEY = 'star_dev_mock_gifts'
+
+// devMock 仅在本地 DEV 使用：步长取 2 方便预览效果（线上构建固定 100，且不走 devMock）
+const GIFT_STEP = 2
+const GIFT_PHOTO_MAX = 6
+const GIFT_PHOTO_TOTAL_MAX = 12 * 1024 * 1024
 
 function read(key) {
   try {
@@ -11,7 +17,13 @@ function read(key) {
   }
 }
 function write(key, value) {
-  localStorage.setItem(key, JSON.stringify(value))
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+    return true
+  } catch {
+    // localStorage 空间不足（多为照片过大）
+    return false
+  }
 }
 function genId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
@@ -177,6 +189,68 @@ function handleAdjustReward(rewardId, body) {
   return jsonRes(reward)
 }
 
+// 按当前总星数补全已达成的大礼物（每满 100 颗一个）
+function ensureGifts() {
+  const stars = read(STARS_KEY)
+  const reached = Math.floor(stars.length / GIFT_STEP)
+  const gifts = read(GIFTS_KEY)
+  if (reached < 1) return gifts
+  const have = new Set(gifts.map(g => g.milestone))
+  let changed = false
+  for (let i = 1; i <= reached; i++) {
+    const m = i * GIFT_STEP
+    if (have.has(m)) continue
+    const sorted = [...stars].sort((a, b) => new Date(a.acquiredAt) - new Date(b.acquiredAt))
+    gifts.push({
+      _id: genId(),
+      milestone: m,
+      content: '',
+      photos: [],
+      achievedAt: sorted[m - 1] ? sorted[m - 1].acquiredAt : new Date().toISOString()
+    })
+    changed = true
+  }
+  if (changed) {
+    gifts.sort((a, b) => a.milestone - b.milestone)
+    write(GIFTS_KEY, gifts)
+  }
+  return gifts
+}
+
+function handleGetGifts() {
+  const gifts = ensureGifts().sort((a, b) => a.milestone - b.milestone)
+  const total = read(STARS_KEY).length
+  const nextMilestone = (Math.floor(total / GIFT_STEP) + 1) * GIFT_STEP
+  return jsonRes({
+    total,
+    step: GIFT_STEP,
+    nextMilestone,
+    remaining: nextMilestone - total,
+    gifts
+  })
+}
+
+function handleUpdateGift(giftId, body) {
+  const gifts = read(GIFTS_KEY)
+  const idx = gifts.findIndex(g => String(g._id) === String(giftId))
+  if (idx === -1) return fail('大礼物记录不存在')
+  const gift = gifts[idx]
+  if (body && body.content !== undefined) gift.content = String(body.content).trim().slice(0, 500)
+  if (body && body.photos !== undefined) {
+    if (!Array.isArray(body.photos)) return fail('photos 必须是数组')
+    if (body.photos.length > GIFT_PHOTO_MAX) return fail(`最多保存 ${GIFT_PHOTO_MAX} 张照片`)
+    const bad = body.photos.some(p => typeof p !== 'string' || !/^data:image\/(png|jpe?g|webp|gif);base64,/.test(p))
+    if (bad) return fail('照片格式不支持')
+    const totalLen = body.photos.reduce((n, p) => n + p.length, 0)
+    if (totalLen > GIFT_PHOTO_TOTAL_MAX) return fail('照片总大小过大，请减少数量后重试')
+    gift.photos = body.photos
+  }
+  gift.updatedAt = new Date().toISOString()
+  gifts[idx] = gift
+  if (!write(GIFTS_KEY, gifts)) return fail('本地存储空间不足，请减少照片数量后重试')
+  return jsonRes(gift)
+}
+
 export async function devFetch(url, options = {}) {
   const method = (options.method || 'GET').toUpperCase()
   let body = null
@@ -193,11 +267,15 @@ export async function devFetch(url, options = {}) {
   if (url === '/api/stats' && method === 'GET') return handleGetStats()
   if (url === '/api/checkin' && method === 'POST') return handleCheckin(body)
   if (url === '/api/redeem' && method === 'POST') return handleRedeem(body)
+  if (url === '/api/gifts' && method === 'GET') return handleGetGifts()
+  const giftMatch = url.match(/^\/api\/gifts\/([^/]+)$/)
+  if (giftMatch && method === 'POST') return handleUpdateGift(giftMatch[1], body)
   const adjustMatch = url.match(/^\/api\/rewards\/([^/]+)\/adjust$/)
   if (adjustMatch && method === 'POST') return handleAdjustReward(adjustMatch[1], body)
   if (url === '/api/reset' && method === 'DELETE') {
     write(STARS_KEY, [])
     write(REWARDS_KEY, [])
+    write(GIFTS_KEY, [])
     return jsonRes({ ok: true })
   }
   return jsonRes({ message: `未匹配的模拟接口: ${method} ${url}` }, false)

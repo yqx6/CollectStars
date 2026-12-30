@@ -7,7 +7,13 @@ const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/star_app';
 
 app.use(cors());
-app.use(express.json());
+// 大礼物照片以 dataURL 形式随 JSON 提交，放宽请求体限制
+app.use(express.json({ limit: '15mb' }));
+
+// 每累计收集满 GIFT_STEP 颗星，达成一个「大礼物」里程碑
+const GIFT_STEP = 100;
+const GIFT_PHOTO_MAX = 6;              // 每个大礼物最多保存 6 张照片
+const GIFT_PHOTO_TOTAL_MAX = 12 * 1024 * 1024; // 照片 dataURL 总长度上限（约 9MB 原图）
 
 // ---------- Models ----------
 const starSchema = new mongoose.Schema({
@@ -25,6 +31,42 @@ const rewardSchema = new mongoose.Schema({
   stars: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Star' }]
 });
 const Reward = mongoose.model('Reward', rewardSchema);
+
+// 大礼物：总量每满 100 颗星自动达成一个里程碑，可填写礼物内容并保存照片
+const giftSchema = new mongoose.Schema({
+  milestone: { type: Number, required: true, unique: true }, // 100, 200, 300 ...
+  content: { type: String, default: '', trim: true },        // 大礼物内容/说明
+  photos: [{ type: String }],                               // 照片 dataURL 列表
+  achievedAt: { type: Date, default: Date.now },             // 达成时间（第 milestone 颗星的获得时间）
+  updatedAt: { type: Date, default: Date.now }
+});
+const Gift = mongoose.model('Gift', giftSchema);
+
+// 按当前总星数补全已达成的大礼物记录（幂等）
+async function ensureGifts() {
+  const total = await Star.countDocuments();
+  const reached = Math.floor(total / GIFT_STEP);
+  const existing = await Gift.find().sort({ milestone: 1 });
+  if (reached < 1) return existing;
+  const have = new Set(existing.map(g => g.milestone));
+  const missing = [];
+  for (let i = 1; i <= reached; i++) {
+    const m = i * GIFT_STEP;
+    if (have.has(m)) continue;
+    const star = await Star.find().sort({ acquiredAt: 1 }).skip(m - 1).limit(1).lean();
+    missing.push({ milestone: m, achievedAt: star[0] ? star[0].acquiredAt : new Date() });
+  }
+  if (missing.length) {
+    try {
+      await Gift.insertMany(missing, { ordered: false });
+    } catch (e) {
+      // 并发下唯一索引冲突忽略即可
+      if (e.code !== 11000) throw e;
+    }
+    return Gift.find().sort({ milestone: 1 });
+  }
+  return existing;
+}
 
 // ---------- Helpers ----------
 function dayRange(d = new Date()) {
@@ -155,14 +197,61 @@ app.get('/api/stats', async (req, res) => {
     rewards,                  // 兑换次数
     bonus,                    // 奖励星总数
     base: total - bonus,       // 基础打卡星总数
+    milestones: Math.floor(total / GIFT_STEP), // 已达成的大礼物数
     checkedToday: !!checkedToday
   });
+});
+
+// 大礼物里程碑列表：每满 100 颗自动生成一条，返回进度与各里程碑内容/照片
+app.get('/api/gifts', async (req, res) => {
+  const gifts = await ensureGifts();
+  const total = await Star.countDocuments();
+  const nextMilestone = (Math.floor(total / GIFT_STEP) + 1) * GIFT_STEP;
+  res.json({
+    total,
+    step: GIFT_STEP,
+    nextMilestone,
+    remaining: nextMilestone - total,
+    gifts
+  });
+});
+
+// 更新某个大礼物的内容与照片（photos 传完整列表，传 [] 即清空）
+app.post('/api/gifts/:id', async (req, res) => {
+  const body = req.body || {};
+  let gift;
+  try {
+    gift = await Gift.findById(req.params.id);
+  } catch (e) {
+    return res.status(404).json({ message: '大礼物记录不存在' });
+  }
+  if (!gift) return res.status(404).json({ message: '大礼物记录不存在' });
+  if (body.content !== undefined) {
+    gift.content = String(body.content).trim().slice(0, 500);
+  }
+  if (body.photos !== undefined) {
+    if (!Array.isArray(body.photos)) return res.status(400).json({ message: 'photos 必须是数组' });
+    if (body.photos.length > GIFT_PHOTO_MAX) {
+      return res.status(400).json({ message: `最多保存 ${GIFT_PHOTO_MAX} 张照片` });
+    }
+    const bad = body.photos.some(p => typeof p !== 'string' || !/^data:image\/(png|jpe?g|webp|gif);base64,/.test(p));
+    if (bad) return res.status(400).json({ message: '照片格式不支持' });
+    const totalLen = body.photos.reduce((n, p) => n + p.length, 0);
+    if (totalLen > GIFT_PHOTO_TOTAL_MAX) {
+      return res.status(400).json({ message: '照片总大小过大，请减少数量后重试' });
+    }
+    gift.photos = body.photos;
+  }
+  gift.updatedAt = new Date();
+  await gift.save();
+  res.json(gift);
 });
 
 // 仅开发/演示用：清空
 app.delete('/api/reset', async (req, res) => {
   await Star.deleteMany({});
   await Reward.deleteMany({});
+  await Gift.deleteMany({});
   res.json({ ok: true });
 });
 

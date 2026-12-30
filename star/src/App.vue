@@ -17,6 +17,7 @@
     </header>
 
     <main>
+      <h2 class="module-title">📅 打卡记录</h2>
       <div v-if="stars.length === 0" class="empty">还没有星星，快点击上方打卡开始收集吧～</div>
 
       <div v-else class="history-bar">
@@ -85,6 +86,40 @@
         <button class="btn ghost small" @click="showAllRewards = !showAllRewards">
           {{ showAllRewards ? '收起' : `还有 ${rewards.length - 3} 条` }}
         </button>
+      </div>
+    </section>
+
+    <!-- 大礼物：总量每满 100 颗星达成一个里程碑，可填写礼物内容并保存照片 -->
+    <section class="gifts">
+      <h2>🏆 大礼物（每满 {{ GIFT_STEP }} 颗）</h2>
+      <div class="gift-progress">
+        <div class="progress-track"><i :style="{ width: giftProgress + '%' }"></i></div>
+        <span class="progress-text">
+          已收集 <b>{{ stats.total }}</b> 颗，距累计 <b>{{ nextMilestone }}</b> 颗的大礼物还差 <b class="hl">{{ remainingToGift }}</b> 颗
+        </span>
+      </div>
+      <div v-if="gifts.length === 0" class="empty">还没攒满 {{ GIFT_STEP }} 颗，继续加油～</div>
+      <div v-for="g in gifts" :key="g._id" class="gift-card">
+        <div class="gift-head">
+          <div class="gift-title">
+            <b>🎁 累计 {{ g.milestone }} 颗大礼物</b>
+            <span class="gift-date">{{ formatDate(g.achievedAt) }}</span>
+          </div>
+          <button class="link-btn" @click="openGiftEdit(g)">编辑 / 存照片</button>
+        </div>
+        <div class="gift-content" :class="{ placeholder: !g.content }">
+          {{ g.content || '还没有填写礼物内容，点击「编辑 / 存照片」写下来吧' }}
+        </div>
+        <div v-if="g.photos && g.photos.length" class="gift-photos">
+          <img
+            v-for="(p, i) in g.photos"
+            :key="i"
+            :src="p"
+            class="gift-photo"
+            alt="大礼物照片"
+            @click="giftPreview = p"
+          />
+        </div>
       </div>
     </section>
 
@@ -209,6 +244,42 @@
         </div>
       </div>
     </div>
+    <!-- 编辑大礼物：填写内容 + 上传/删除照片 -->
+    <div v-if="giftEdit !== null" class="mask" @click.self="giftEdit = null">
+      <div class="modal">
+        <h3>🎁 累计 {{ giftEdit.milestone }} 颗大礼物</h3>
+        <p class="modal-tip">写下这份大礼物是什么（比如：一顿大餐、一趟旅行）</p>
+        <textarea
+          v-model="giftContent"
+          class="gift-textarea"
+          rows="3"
+          maxlength="500"
+          placeholder="例如：攒满 100 颗，奖励自己一场说走就走的旅行"
+        ></textarea>
+        <div class="gift-photos gift-edit-photos">
+          <div v-for="(p, i) in giftPhotos" :key="i" class="gift-photo-wrap">
+            <img :src="p" alt="大礼物照片" @click="giftPreview = p" />
+            <button class="photo-del" @click.stop="giftPhotos.splice(i, 1)">×</button>
+          </div>
+          <label v-if="giftPhotos.length < GIFT_PHOTO_MAX" class="gift-add">
+            <input type="file" accept="image/*" multiple @change="onGiftPhotosPick" />
+            <span>＋ 照片</span>
+          </label>
+        </div>
+        <p class="modal-tip">最多 {{ GIFT_PHOTO_MAX }} 张，图片会自动压缩后保存</p>
+        <div class="modal-actions">
+          <button class="btn ghost" @click="giftEdit = null">取消</button>
+          <button class="btn primary" :disabled="giftSaving" @click="saveGift">
+            {{ giftSaving ? '保存中…' : '保存' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 照片大图预览 -->
+    <div v-if="giftPreview" class="mask" @click="giftPreview = null">
+      <img :src="giftPreview" class="preview-img" alt="大礼物照片" />
+    </div>
   </div>
 </template>
 
@@ -237,6 +308,21 @@ const adjustCount = ref(1)
 const showHistory = ref(false)
 const showAllRewards = ref(false)
 const weekDays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+
+// 大礼物：总量每满 100 颗星达成一个里程碑，可填写内容并保存照片
+// 本地开发（DEV）时步长用 2 方便预览效果；线上构建固定为 100，不受影响
+const GIFT_STEP = import.meta.env.DEV ? 2 : 100
+const GIFT_PHOTO_MAX = 6
+const gifts = ref([])
+const giftEdit = ref(null)
+const giftContent = ref('')
+const giftPhotos = ref([])
+const giftSaving = ref(false)
+const giftPreview = ref(null)
+
+const nextMilestone = computed(() => (Math.floor((stats.value.total || 0) / GIFT_STEP) + 1) * GIFT_STEP)
+const remainingToGift = computed(() => nextMilestone.value - (stats.value.total || 0))
+const giftProgress = computed(() => (((stats.value.total || 0) % GIFT_STEP) / GIFT_STEP) * 100)
 
 // 同一次打卡（含奖励）合成一格：按 bonusGroup 聚合，老数据无 bonusGroup 则每颗独立一格
 const cells = computed(() => {
@@ -461,14 +547,16 @@ function shortDate(d) {
 }
 
 async function loadAll() {
-  const [s, r, st] = await Promise.all([
+  const [s, r, st, g] = await Promise.all([
     apiFetch('/api/stars').then(r => r.json()),
     apiFetch('/api/rewards').then(r => r.json()),
-    apiFetch('/api/stats').then(r => r.json())
+    apiFetch('/api/stats').then(r => r.json()),
+    apiFetch('/api/gifts').then(r => r.json())
   ])
   stars.value = s
   rewards.value = r
   stats.value = st
+  gifts.value = g.gifts || []
 }
 
 async function checkin() {
@@ -576,6 +664,71 @@ async function confirmAdjust() {
   await loadAll()
 }
 
+// 将图片压缩为 JPEG dataURL（最长边 1280px），避免原图过大
+function compressImage(file, maxSide = 1280, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('图片加载失败'))
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
+        const w = Math.max(1, Math.round(img.width * scale))
+        const h = Math.max(1, Math.round(img.height * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h)
+        resolve(canvas.toDataURL('image/jpeg', quality))
+      }
+      img.src = reader.result
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+function openGiftEdit(g) {
+  giftEdit.value = g
+  giftContent.value = g.content || ''
+  giftPhotos.value = [...(g.photos || [])]
+}
+
+async function onGiftPhotosPick(e) {
+  const files = [...(e.target.files || [])]
+  e.target.value = ''
+  for (const f of files) {
+    if (!f.type || !f.type.startsWith('image/')) continue
+    if (giftPhotos.value.length >= GIFT_PHOTO_MAX) {
+      alert(`最多保存 ${GIFT_PHOTO_MAX} 张照片`)
+      break
+    }
+    try {
+      const dataUrl = await compressImage(f)
+      giftPhotos.value.push(dataUrl)
+    } catch {
+      alert(`图片处理失败：${f.name}`)
+    }
+  }
+}
+
+async function saveGift() {
+  giftSaving.value = true
+  try {
+    const res = await apiFetch(`/api/gifts/${giftEdit.value._id}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: giftContent.value.trim(), photos: giftPhotos.value })
+    })
+    const data = await res.json()
+    if (!res.ok) return alert(data.message)
+    giftEdit.value = null
+    await loadAll()
+  } finally {
+    giftSaving.value = false
+  }
+}
+
 onMounted(loadAll)
 </script>
 
@@ -587,7 +740,7 @@ onMounted(loadAll)
 .stat { background: #1e293b; padding: 8px 16px; border-radius: 10px; }
 .stat b { color: #facc15; font-size: 20px; }
 .actions { display: flex; gap: 10px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
-.tip { color: #94a3b8; font-size: 13px; line-height: 1.6; padding: 0 4px; margin-top: 24px; text-align: center; }
+.tip { color: #94a3b8; font-size: 13px; line-height: 1.6; padding: 14px 4px 0; margin-top: 20px; border-top: 1px dashed #334155; text-align: center; }
 .history-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
 .rewards-more { justify-content: center; }
 .history-label { font-size: 13px; color: #94a3b8; }
@@ -632,8 +785,32 @@ onMounted(loadAll)
 .side { width: 150px; flex-shrink: 0; text-align: center; }
 .progress { color: #94a3b8; }
 .badge { font-size: 13px; color: #86efac; display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
-.rewards { margin-top: 28px; }
-.rewards h2 { font-size: clamp(17px, 4.5vw, 20px); margin: 0 0 4px; }
+/* 模块分区：打卡 / 换取记录 / 大礼物 各自独立面板，标题带色条，彼此明显区分 */
+main, .rewards, .gifts { background: #131c2e; border: 1px solid #2a3a55; border-radius: 16px; padding: 16px; margin-top: 20px; }
+.module-title, .rewards h2, .gifts h2 { font-size: clamp(16px, 4.5vw, 19px); margin: 0 0 10px; padding-left: 10px; border-left: 4px solid #facc15; line-height: 1.25; }
+.gift-progress { background: #1e293b; border-radius: 12px; padding: 12px 16px; }
+.progress-track { height: 10px; border-radius: 999px; background: #0f172a; overflow: hidden; }
+.progress-track i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #f97316, #facc15); transition: width .3s ease; }
+.progress-text { display: block; margin-top: 8px; font-size: 13px; color: #94a3b8; line-height: 1.6; }
+.progress-text b { color: #facc15; }
+.progress-text .hl { color: #f97316; font-size: 15px; }
+.gift-card { background: #1e293b; border-radius: 12px; padding: 12px 16px; margin-top: 8px; }
+.gift-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gift-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.gift-title b { color: #facc15; }
+.gift-date { font-size: 12px; color: #94a3b8; }
+.gift-content { margin-top: 6px; font-size: 14px; color: #e2e8f0; white-space: pre-wrap; word-break: break-word; }
+.gift-content.placeholder { color: #64748b; font-size: 13px; }
+.gift-photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.gift-photo { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid #334155; cursor: zoom-in; background: #0f172a; }
+.gift-edit-photos { margin-top: 12px; }
+.gift-photo-wrap { position: relative; }
+.gift-photo-wrap img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid #334155; cursor: zoom-in; display: block; background: #0f172a; }
+.photo-del { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: none; background: #ef4444; color: #fff; font-size: 14px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.gift-add { width: 84px; height: 84px; border-radius: 8px; border: 1px dashed #475569; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 13px; cursor: pointer; background: #0f172a; box-sizing: border-box; }
+.modal .gift-add input { display: none; margin: 0; padding: 0; }
+.gift-textarea { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 15px; resize: vertical; font-family: inherit; line-height: 1.5; }
+.preview-img { max-width: 100%; max-height: 100%; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 .reward-card { background: #1e293b; border-radius: 12px; padding: 12px 16px; margin-top: 8px; word-break: break-all; }
 .reward-card .meta { font-size: 12px; color: #94a3b8; margin-top: 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .link-btn { background: transparent; border: 1px solid #475569; color: #facc15; border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
@@ -691,7 +868,7 @@ onMounted(loadAll)
   .side .btn.warn { width: 100%; padding: 12px; }
   .progress { display: block; text-align: center; font-size: 13px; }
   .badge { max-width: 100%; white-space: normal; display: block; line-height: 1.5; }
-  .rewards { margin-top: 20px; }
+  main, .rewards, .gifts { padding: 12px; margin-top: 14px; }
 }
 
 /* 超小屏：≤360px */
