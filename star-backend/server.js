@@ -92,6 +92,7 @@ app.get('/api/stars', async (req, res) => {
 });
 
 // 打卡：每天限 1 次，基础 1 颗 + 可选额外奖励 0-3 颗
+// body.date 支持 'yesterday' 表示补打卡，仅支持补前一天
 app.post('/api/checkin', async (req, res) => {
   let bonus = 0;
   if (req.body && req.body.bonus !== undefined) {
@@ -100,10 +101,21 @@ app.post('/api/checkin', async (req, res) => {
       return res.status(400).json({ message: '额外奖励只能是 0-3 颗' });
     }
   }
-  const { start, end } = dayRange();
-  const existed = await Star.findOne({ acquiredAt: { $gte: start, $lte: end } });
-  if (existed) return res.status(400).json({ message: '今天已经打过卡了，明天再来吧' });
+  const dateParam = req.body && req.body.date;
+  if (dateParam !== undefined && dateParam !== 'today' && dateParam !== 'yesterday') {
+    return res.status(400).json({ message: '仅支持补打卡前一天' });
+  }
+  const isMakeup = dateParam === 'yesterday';
+  const target = new Date();
+  if (isMakeup) target.setDate(target.getDate() - 1);
   const now = new Date();
+  // 补打卡时把打卡时间落在前一天同一时刻，保证归入前一天格子
+  if (isMakeup) now.setDate(now.getDate() - 1);
+  const { start, end } = dayRange(target);
+  const existed = await Star.findOne({ acquiredAt: { $gte: start, $lte: end } });
+  if (existed) {
+    return res.status(400).json({ message: isMakeup ? '昨天已经打过卡了，无需补卡' : '今天已经打过卡了，明天再来吧' });
+  }
   const bonusGroup = new mongoose.Types.ObjectId().toString();
   const docs = [{ acquiredAt: now, isBonus: false, bonusGroup }];
   for (let i = 0; i < bonus; i++) {
@@ -190,6 +202,10 @@ app.get('/api/stats', async (req, res) => {
   const rewards = await Reward.countDocuments();
   const { start, end } = dayRange();
   const checkedToday = await Star.exists({ acquiredAt: { $gte: start, $lte: end } });
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yd = dayRange(yesterday);
+  const checkedYesterday = await Star.exists({ acquiredAt: { $gte: yd.start, $lte: yd.end } });
   res.json({
     total,                    // 一共收集了多少颗
     redeemed,                 // 已兑换（灰掉）的数量
@@ -198,7 +214,8 @@ app.get('/api/stats', async (req, res) => {
     bonus,                    // 奖励星总数
     base: total - bonus,       // 基础打卡星总数
     milestones: Math.floor(total / GIFT_STEP), // 已达成的大礼物数
-    checkedToday: !!checkedToday
+    checkedToday: !!checkedToday,
+    checkedYesterday: !!checkedYesterday
   });
 });
 

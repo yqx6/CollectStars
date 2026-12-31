@@ -9,7 +9,7 @@
         <div class="stat bonus-stat">奖励星 <b>{{ stats.bonus || 0 }}</b> 颗</div>
       </div>
       <div class="actions">
-        <button class="btn primary" :disabled="stats.checkedToday || loading" @click="openCheckin">
+        <button class="btn primary" :disabled="stats.checkedToday || loading" @click="openCheckin('today')">
           {{ stats.checkedToday ? '今日已打卡 ✅' : '今日打卡 +1 ⭐' }}
         </button>
         <button class="btn warn" :disabled="stats.available < 1" @click="openRedeem">换取 🎁</button>
@@ -22,6 +22,9 @@
 
       <div v-else class="history-bar">
         <span class="history-label">{{ showHistory ? '全部打卡记录' : '本周打卡' }}</span>
+        <button v-if="!yesterdayInWeek && !stats.checkedYesterday" class="btn ghost small" @click="openCheckin('yesterday')">
+          补打卡（昨天）
+        </button>
         <button class="btn ghost small" @click="showHistory = !showHistory">
           {{ showHistory ? '收起往期' : `查看往期（还有${historyCount}期）` }}
         </button>
@@ -31,7 +34,11 @@
       <div v-for="(row, rowIndex) in rows" :key="rowIndex" class="row">
         <div class="stars-col">
           <div v-if="row.weekGrid" class="week-header">
-            <span v-for="d in weekDays" :key="d">{{ d }}</span>
+            <span
+              v-for="(d, di) in weekDays"
+              :key="d"
+              :class="{ today: isTodaySlot(row, di) }"
+            >{{ d }}<em v-if="isTodaySlot(row, di)" class="today-tag">今天</em></span>
           </div>
           <div class="stars" :class="{ 'week-grid': row.weekGrid }">
           <div
@@ -54,6 +61,9 @@
                 >★</span>
               </div>
               <small>{{ shortDate(c.date) }}<em v-if="c.bonusCount > 0" class="bonus-tag">+{{ c.bonusCount }}奖</em></small>
+            </template>
+            <template v-else-if="isYesterdaySlot(row, i) && !stats.checkedYesterday">
+              <button class="makeup-btn" :disabled="loading" @click.stop="openCheckin('yesterday')">补打卡</button>
             </template>
             <template v-else>
               <span class="placeholder">☆</span>
@@ -140,7 +150,7 @@
     <!-- 打卡弹窗：选择是否给予额外奖励 1-3 颗 -->
     <div v-if="checkinModal" class="mask" @click.self="checkinModal = false">
       <div class="modal">
-        <h3>今日打卡 ⭐</h3>
+        <h3>{{ checkinDate === 'yesterday' ? '补打卡（昨天）⭐' : '今日打卡 ⭐' }}</h3>
         <p class="modal-tip">基础 +1 颗，是否给予额外奖励？</p>
         <div class="bonus-options">
           <button
@@ -294,7 +304,7 @@ const apiFetch = (url, options) => (import.meta.env.DEV ? devFetch(url, options)
 
 const stars = ref([])
 const rewards = ref([])
-const stats = ref({ total: 0, available: 0, redeemed: 0, rewards: 0, bonus: 0, base: 0, checkedToday: false })
+const stats = ref({ total: 0, available: 0, redeemed: 0, rewards: 0, bonus: 0, base: 0, checkedToday: false, checkedYesterday: false })
 const loading = ref(false)
 const detail = ref(null)
 const redeemRow = ref(null)
@@ -302,6 +312,7 @@ const redeemCount = ref(5)
 const rewardContent = ref('')
 const showSuggest = ref(false)
 const checkinModal = ref(false)
+const checkinDate = ref('today')
 const bonusPick = ref(0)
 const adjustReward = ref(null)
 const adjustCount = ref(1)
@@ -370,6 +381,33 @@ function dateKey(d) {
   return `${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`
 }
 
+// 昨天（仅支持补打卡前一天）
+const yesterdayKey = computed(() => {
+  const d = new Date()
+  d.setDate(d.getDate() - 1)
+  return dateKey(d)
+})
+// 昨天是否落在本周格子里（周一打开页面时昨天属于上一周）
+const yesterdayInWeek = computed(() => {
+  const [y, m, day] = yesterdayKey.value.split('-').map(Number)
+  return new Date(y, m - 1, day).getTime() >= startOfWeek().getTime()
+})
+// 判断某一行第 i 个格子是否就是昨天
+function isYesterdaySlot(row, i) {
+  if (!row.weekStart) return false
+  const d = new Date(row.weekStart)
+  d.setDate(d.getDate() + i)
+  return dateKey(d) === yesterdayKey.value
+}
+// 今天（用于星期表头标识）：仅本周那一行显示
+const todayKey = computed(() => dateKey(new Date()))
+function isTodaySlot(row, i) {
+  if (!row.weekStart) return false
+  const d = new Date(row.weekStart)
+  d.setDate(d.getDate() + i)
+  return dateKey(d) === todayKey.value
+}
+
 // 本周按周一~周日生成 7 个槽位，打卡记录落在对应星期上（未打卡的星期留空）
 const weekSlots = computed(() => {
   const start = startOfWeek()
@@ -427,7 +465,8 @@ const rows = computed(() => {
       rewardContent: '',
       filled: slots.filter(Boolean).length,
       remainingCount: weekStars.filter(s => !s.redeemed).length,
-      weekGrid: true
+      weekGrid: true,
+      weekStart: startOfWeek().getTime()
     }]
   }
   const list = cells.value
@@ -494,7 +533,8 @@ const rows = computed(() => {
       rewardContent,
       filled: dayMap.size,
       remainingCount,
-      weekGrid: true
+      weekGrid: true,
+      weekStart: ws
     })
   }
   return out
@@ -565,7 +605,7 @@ async function checkin() {
     const res = await apiFetch('/api/checkin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bonus: bonusPick.value })
+      body: JSON.stringify({ bonus: bonusPick.value, date: checkinDate.value })
     })
     const data = await res.json()
     if (!res.ok) return alert(data.message)
@@ -576,7 +616,8 @@ async function checkin() {
   }
 }
 
-function openCheckin() {
+function openCheckin(date = 'today') {
+  checkinDate.value = date
   bonusPick.value = 0
   checkinModal.value = true
 }
@@ -613,6 +654,12 @@ function onRedeemCountInput(e) {
 function pickContent(c) {
   rewardContent.value = c
   showSuggest.value = false
+  // 选择了换取记录中的条目：用该记录消耗的星星数量填充「使用星星数量」
+  const target = String(c).trim()
+  const matched = rewards.value
+    .filter(r => String(r.content || '').trim() === target)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0]
+  if (matched) setRedeemCount(matched.stars?.length || 5)
 }
 async function confirmRedeem() {
   const count = clampRedeemCount(redeemCount.value)
@@ -756,12 +803,17 @@ onMounted(loadAll)
 .stars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; flex: 1; min-width: 0; align-items: start; }
 .stars-col { flex: 1; min-width: 0; }
 .week-header { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; text-align: center; font-size: 12px; color: #94a3b8; }
+.week-header span.today { color: #fbbf24; font-weight: 700; }
+.week-header .today-tag { display: inline-block; margin-left: 3px; padding: 0 4px; border-radius: 6px; background: rgba(245,158,11,.2); border: 1px solid rgba(245,158,11,.5); color: #fbbf24; font-size: 10px; font-style: normal; line-height: 1.5; vertical-align: 1px; }
 .stars.week-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
 .star { width: 100%; min-width: 0; box-sizing: border-box; aspect-ratio: 0.9 / 1; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: clamp(24px, 7vw, 38px); color: #facc15; text-shadow: 0 0 12px rgba(250,204,21,.6); cursor: pointer; background: #0f172a; border-radius: 12px; padding: 4px 2px; position: relative; overflow: visible; }
 .star.cell:not(.empty) { justify-content: flex-end; padding-top: 4px; padding-bottom: 14px; }
 .star small { display: block; max-width: 100%; font-size: 11px; color: #94a3b8; text-shadow: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .star.gray { color: #d4b73c; text-shadow: none; opacity: .72; }
 .star.empty { color: #334155; cursor: default; margin: 0; }
+.makeup-btn { font-size: 11px; line-height: 1.2; padding: 4px 6px; border-radius: 8px; border: 1px dashed #f59e0b; background: rgba(245,158,11,.12); color: #fbbf24; cursor: pointer; white-space: nowrap; }
+.makeup-btn:hover { background: rgba(245,158,11,.22); }
+.makeup-btn:disabled { opacity: .5; cursor: not-allowed; }
 .star.cell.has-bonus { box-shadow: inset 0 0 0 1px rgba(192,132,252,.2); }
 .stack { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 54px; flex-shrink: 0; }
 .layer { position: relative; z-index: 2; margin: 0; width: auto; height: auto; display: inline-block; line-height: 1; color: #facc15; text-shadow: 0 0 12px rgba(250,204,21,.6); }

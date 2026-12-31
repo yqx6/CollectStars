@@ -76,6 +76,13 @@ function handleGetStats() {
     const t = new Date(s.acquiredAt).getTime()
     return t >= start && t <= end
   })
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+  const { start: yStart, end: yEnd } = dayRange(yesterday)
+  const checkedYesterday = stars.some(s => {
+    const t = new Date(s.acquiredAt).getTime()
+    return t >= yStart && t <= yEnd
+  })
   return jsonRes({
     total,
     redeemed,
@@ -83,10 +90,12 @@ function handleGetStats() {
     rewards: rewards.length,
     bonus,
     base: total - bonus,
-    checkedToday
+    checkedToday,
+    checkedYesterday
   })
 }
 
+// body.date 支持 'yesterday' 表示补打卡，仅支持补前一天
 function handleCheckin(body) {
   let bonus = 0
   if (body && body.bonus !== undefined) {
@@ -95,14 +104,23 @@ function handleCheckin(body) {
       return fail('额外奖励只能是 0-3 颗')
     }
   }
+  const dateParam = body && body.date
+  if (dateParam !== undefined && dateParam !== 'today' && dateParam !== 'yesterday') {
+    return fail('仅支持补打卡前一天')
+  }
+  const isMakeup = dateParam === 'yesterday'
   const stars = read(STARS_KEY)
-  const { start, end } = dayRange()
+  const target = new Date()
+  if (isMakeup) target.setDate(target.getDate() - 1)
+  const { start, end } = dayRange(target)
   const existed = stars.some(s => {
     const t = new Date(s.acquiredAt).getTime()
     return t >= start && t <= end
   })
-  if (existed) return fail('今天已经打过卡了，明天再来吧')
-  const now = new Date().toISOString()
+  if (existed) return fail(isMakeup ? '昨天已经打过卡了，无需补卡' : '今天已经打过卡了，明天再来吧')
+  const nowDate = new Date()
+  if (isMakeup) nowDate.setDate(nowDate.getDate() - 1)
+  const now = nowDate.toISOString()
   const bonusGroup = genId()
   const docs = [{ _id: genId(), acquiredAt: now, redeemed: false, rewardId: null, isBonus: false, bonusGroup }]
   for (let i = 0; i < bonus; i++) {
